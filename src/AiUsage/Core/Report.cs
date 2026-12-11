@@ -67,7 +67,7 @@ public static class Report
         return path;
     }
 
-    /// <summary>Rows (day, session, project, model, agent) with token counts, plus session titles.
+    /// <summary>Rows (day, session, agent, project, model) with token counts, plus session titles.
     ///
     /// A reply is logged several times while it streams, so it is counted by id, with the tokens of
     /// the row that has the most output: the early ones are unfinished. The agent is the type of the
@@ -77,7 +77,7 @@ public static class Report
     {
         var seen = new Dictionary<(string?, string?), (Cell Cell, long[] Tokens)>();
         var titles = new Dictionary<string, (int Rank, string Text)>();
-        var cells = new SortedDictionary<(string Day, string Session, string Project, string Model, string Agent), Cell>(new KeyOrder());
+        var cells = new SortedDictionary<(string Day, string Session, string Agent, string Project, string Model), Cell>(new KeyOrder());
         var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - days * 86400L;
         foreach (var (path, owner, isAgent) in Files())
         {
@@ -116,7 +116,7 @@ public static class Report
                 var model = Json.AsString(message["model"]) is { Length: > 0 } name ? name : "?";
                 var day = when.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 var agent = !isAgent ? "" : Json.AsString(row["attributionAgent"]) is { Length: > 0 } type ? type : "unknown";
-                var cellKey = (day, session, Project(Json.AsString(row["cwd"])), model, agent);
+                var cellKey = (day, session, agent, Project(Json.AsString(row["cwd"])), model);
                 if (!cells.TryGetValue(cellKey, out var cell))
                     cells[cellKey] = cell = new Cell();
                 cell.Count++;
@@ -129,7 +129,7 @@ public static class Report
         }
         var rows = new JsonArray();
         var used = new HashSet<string>();
-        foreach (var ((day, session, project, model, agent), cell) in cells)
+        foreach (var ((day, session, agent, project, model), cell) in cells)
         {
             var row = new JsonObject { ["d"] = day, ["s"] = session, ["p"] = project, ["m"] = model, ["n"] = cell.Count, ["t"] = cell.Last };
             if (agent != "")
