@@ -14,6 +14,7 @@
   "menu.autostart": "Windows ile başlat",
   "menu.analytics": "Harcama analizini göster",
   "menu.report": "Kullanım analizi oluştur",
+  "menu.report_cost": "API fiyatlarına göre tahmin",
   "menu.exit": "Çıkış",
   "interval.minutes": "{n} dk",
   "interval.hour": "1 saat",

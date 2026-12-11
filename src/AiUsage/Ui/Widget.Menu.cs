@@ -128,6 +128,8 @@ public sealed partial class Widget
         root.AddSeparator();
         root.AddCommand(T("menu.analytics"), () => Shell.Open(UsageUrl), icon: Icons.Analytics);
         root.AddCommand(T("menu.report"), ShowReport, icon: Icons.Report);
+        var costShown = ReportCosts().Shown;
+        root.AddCheck(T("menu.report_cost"), costShown, () => SetOption("report_cost", costShown ? "off" : "on"), Icons.Cost);
 
         root.AddSeparator();
         root.AddCommand(hidden ? T("menu.show") : T("menu.hide"), ToggleHidden, icon: hidden ? Icons.Show : Icons.Hide);
@@ -353,18 +355,38 @@ public sealed partial class Widget
         toasts.Show(text, levels.Count == 0 ? theme.Dim : ok ? levels[0].Color : levels[^1].Color, theme.Text);
     }
 
-    /// <summary>Reading 90 days of logs takes a moment: off the UI thread, then the browser.</summary>
-    static void ShowReport() => System.Threading.Tasks.Task.Run(() =>
+    /// <summary>Whether the report opens with dollars. By itself only on Enterprise, which pays by use;
+    /// the other plans are a flat fee. Either sign of Enterprise will do: the plan's name in the token is
+    /// not documented, and the budget may be missing from a response.</summary>
+    Report.CostView ReportCosts()
     {
-        try
+        const string claude = "claude_usage";
+        var plan = Plan(claude) ?? "";
+        var budget = gauges.FirstOrDefault(g => g.Provider == claude && g.Key == "budget");
+        var enterprise = budget is not null || plan.StartsWith("enterprise", StringComparison.OrdinalIgnoreCase);
+        var setting = cfg.Str("report_cost", "") is "on" or "off" ? cfg.Str("report_cost", "") : "auto";
+        return new Report.CostView(setting, setting == "on" || (setting == "auto" && enterprise),
+                                   enterprise ? "enterprise" : plan is "" or ['?', ..] ? "" : "flat",
+                                   budget is { Detail.Length: > 0 } ? budget.Detail : null, updatedAt);
+    }
+
+    /// <summary>Reading 90 days of logs takes a moment: off the UI thread, then the browser. The gauges
+    /// and the config stay on it.</summary>
+    void ShowReport()
+    {
+        var costs = ReportCosts();
+        System.Threading.Tasks.Task.Run(() =>
         {
-            Shell.Open(Report.Build(Startup.SharedDir()));
-        }
-        catch (Exception e)
-        {
-            System.Diagnostics.Trace.WriteLine(e);
-        }
-    });
+            try
+            {
+                Shell.Open(Report.Build(Startup.SharedDir(), costs));
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Trace.WriteLine(e);
+            }
+        });
+    }
 
     // --- shuffle ---------------------------------------------------------
     void SetShuffle(int minutes)

@@ -14,6 +14,7 @@
   "menu.autostart": "Avvia con Windows",
   "menu.analytics": "Mostra analisi della spesa",
   "menu.report": "Crea analisi d’uso",
+  "menu.report_cost": "Stima ai prezzi API",
   "menu.exit": "Esci",
   "interval.minutes": "{n} min",
   "interval.hour": "1 ora",

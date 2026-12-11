@@ -45,6 +45,19 @@ the last thing that happens on it. Until then `CHANGELOG.md` collects entries un
 
 ## 2. Bump version + changelog
 
+First the prices of the usage report: they come with the app, so a release is the only way to
+update them. Compare the [price list](https://platform.claude.com/docs/en/about-claude/pricing)
+with the table in `src/AiUsage/Core/Prices.cs`:
+
+- a new model: a new entry, with the day it came out;
+- a price that changed: a new line in the entry of the model, with the day it changed. The old
+  line stays, the days before are counted by it;
+- the rest: cache writes, fast mode, US-only inference, the long input, web search. All of them
+  are also written out in `Report.html`, under "Prices used";
+- then `AsOf`, also when nothing changed: the report shows this date.
+
+Commit it as a change of its own, with a line in the changelog if a price changed. Then:
+
 ```bash
 dotnet run tools/bump_version.cs -- X.Y.Z
 ```

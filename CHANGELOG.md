@@ -13,6 +13,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
   many tokens went to the main conversations and how many to subagents, "By agent" which types of
   subagent used the most. The filters apply to both; without subagents in the selection both are
   hidden.
+- **API cost estimate in the usage report**: what your tokens would cost at API list prices, in
+  dollars beside the tokens: in the tiles, in every block of bars and in a new Cost column of the
+  sessions. A new block shows what the money went to: output, cache reads, cache writes, input.
+  It is a guide, not a bill. On Enterprise it is on from the start, next to the budget included in
+  the plan; on the other plans switch it on with the new check mark "API cost estimate" in the
+  menu, or on the page itself. The config key is `report_cost`.
+- **Price history**: each day is counted at the price of that day, so a price change does not
+  rewrite the days before it. "Prices used", at the bottom of the report, lists the prices and the
+  dates they began. They come with the app, nothing is downloaded; a model without a price is
+  named as such, not counted as $0.
 
 ### Changed
 
@@ -26,6 +36,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 - **Usage report**: a log that Claude Code is writing at the moment is no longer left out, and a
   folder that Claude Code deletes while the report is being built no longer empties it.
+- **Usage report**: a session title cut in the middle of an emoji no longer stops the whole report
+  from being built.
+- **Usage report**: the project of a session is the one of its main conversation, even when a
+  subagent worked in another folder.
 
 ## [1.0.3] - 2026-11-25
 
