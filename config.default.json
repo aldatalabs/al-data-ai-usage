@@ -13,6 +13,7 @@
   "show_reset": true,
   "show_pace": true,
   "color_mode": "pace",
+  "report_cost": "auto",
   "position": {
     "x": null,
     "y": null

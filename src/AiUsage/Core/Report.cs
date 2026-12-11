@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace AlData.AiUsage.Core;
 
@@ -35,12 +36,23 @@ public static class Report
 
     const string FileName = "analytics.html";
 
-    sealed class Cell
+    sealed class Cell(string day, string model)
     {
         public int Count;
         public long Last;
         public readonly long[] Tokens = new long[Kinds.Length];
+        /// <summary>By kind, as <see cref="Prices.Cost"/> has them; null without a price for the model.</summary>
+        public double[]? Dollars;
+
+        /// <summary>Each reply by itself: its price may depend on its size, speed and region.</summary>
+        public double[]? Price(long[] tokens, JsonObject usage) => Prices.Cost(model, day, tokens, usage);
     }
+
+    /// <summary>How the page opens. Setting is the setting itself, "auto", "on" or "off": a choice made on
+    /// the page holds until it changes. Shown is what it means now. Plan picks the words beside the check
+    /// box: "enterprise", "flat", or "" when it is not known. Budget is the plan's own, ready to show.</summary>
+    public sealed record CostView(string Setting = "auto", bool Shown = false, string Plan = "",
+                                  string? Budget = null, DateTimeOffset? Updated = null);
 
     sealed class KeyOrder : IComparer<(string, string, string, string, string)>
     {
@@ -57,25 +69,27 @@ public static class Report
         }
     }
 
-    /// <summary>Writes the report into <paramref name="dir"/> and returns its path.</summary>
-    public static string Build(string dir)
+    /// <summary>Writes the report into <paramref name="dir"/> and returns its path. The dollars are always
+    /// in it; <paramref name="costs"/> says whether the page opens with them, null is without.</summary>
+    public static string Build(string dir, CostView? costs = null)
     {
-        var (rows, titles) = Collect();
+        var (rows, titles, prices) = Collect();
         Directory.CreateDirectory(dir);
         var path = System.IO.Path.Combine(dir, FileName);
-        File.WriteAllText(path, Render(rows, titles));
+        File.WriteAllText(path, Render(rows, titles, costs ?? new CostView(), prices));
         return path;
     }
 
-    /// <summary>Rows (day, session, agent, project, model) with token counts, plus session titles.
+    /// <summary>Rows (day, session, agent, project, model) with token counts and dollars, plus session
+    /// titles and the prices of the models in the rows. A model without a price has no dollars.
     ///
     /// A reply is logged several times while it streams, so it is counted by id, with the tokens of
     /// the row that has the most output: the early ones are unfinished. The agent is the type of the
     /// subagent; the main conversation has none. Title: a custom one (customTitle) beats a generated
     /// one (aiTitle); otherwise the start of the last prompt.</summary>
-    public static (JsonArray Rows, JsonObject Titles) Collect(int days = Days)
+    public static (JsonArray Rows, JsonObject Titles, JsonObject Prices) Collect(int days = Days)
     {
-        var seen = new Dictionary<(string?, string?), (Cell Cell, long[] Tokens)>();
+        var seen = new Dictionary<(string?, string?), (Cell Cell, long[] Tokens, double[]? Dollars)>();
         var titles = new Dictionary<string, (int Rank, string Text)>();
         var cells = new SortedDictionary<(string Day, string Session, string Agent, string Project, string Model), Cell>(new KeyOrder());
         var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - days * 86400L;
@@ -103,7 +117,10 @@ public static class Report
                         continue;
                     for (var i = 0; i < Kinds.Length; i++)
                         known.Cell.Tokens[i] += tokens[i] - known.Tokens[i];
-                    seen[key] = (known.Cell, tokens);
+                    var final = known.Cell.Price(tokens, usage);
+                    for (var i = 0; i < final?.Length; i++)
+                        known.Cell.Dollars![i] += final[i] - known.Dollars![i];
+                    seen[key] = (known.Cell, tokens, final);
                     continue;
                 }
                 if (!DateTimeOffset.TryParse(Json.AsString(row["timestamp"]), CultureInfo.InvariantCulture,
@@ -118,16 +135,20 @@ public static class Report
                 var agent = !isAgent ? "" : Json.AsString(row["attributionAgent"]) is { Length: > 0 } type ? type : "unknown";
                 var cellKey = (day, session, agent, Project(Json.AsString(row["cwd"])), model);
                 if (!cells.TryGetValue(cellKey, out var cell))
-                    cells[cellKey] = cell = new Cell();
+                    cells[cellKey] = cell = new Cell(day, model);
                 cell.Count++;
                 cell.Last = Math.Max(cell.Last, stamp);
                 for (var i = 0; i < Kinds.Length; i++)
                     cell.Tokens[i] += tokens[i];
+                var dollars = cell.Price(tokens, usage);
+                for (var i = 0; i < dollars?.Length; i++)
+                    (cell.Dollars ??= new double[dollars.Length])[i] += dollars[i];
                 if (key != (null, null))
-                    seen[key] = (cell, tokens);
+                    seen[key] = (cell, tokens, dollars);
             }
         }
         var rows = new JsonArray();
+        var prices = new JsonObject();
         var used = new HashSet<string>();
         foreach (var ((day, session, agent, project, model), cell) in cells)
         {
@@ -136,6 +157,12 @@ public static class Report
                 row["a"] = agent;
             for (var i = 0; i < Kinds.Length; i++)
                 row[Kinds[i]] = cell.Tokens[i];
+            if (cell.Dollars is { } dollars)
+            {
+                // Rounded: taking back an unfinished reply leaves a tail like 1e-17, not a real sum.
+                row["c"] = new JsonArray(dollars.Select(sum => (JsonNode?)Math.Round(sum, 9)).ToArray());
+                prices[model] ??= Prices.History(model);
+            }
             rows.Add(row);
             used.Add(session);
         }
@@ -143,7 +170,7 @@ public static class Report
         foreach (var (sid, (_, text)) in titles)
             if (used.Contains(sid))
                 named[sid] = text;
-        return (rows, named);
+        return (rows, named, prices);
     }
 
     /// <summary>The logs of the sessions, then those of their subagents, at any depth below
@@ -235,11 +262,21 @@ public static class Report
     }
 
     /// <summary>The page with the data in it. The default encoder escapes &lt; and non-ASCII, so no
-    /// value can close the script element.</summary>
-    public static string Render(JsonArray rows, JsonObject titles)
+    /// value can close the script element. Filled in one pass, by a function: a title may itself hold
+    /// "__TITLES__" or "$1".</summary>
+    public static string Render(JsonArray rows, JsonObject titles, CostView costs, JsonObject prices)
     {
+        var cost = new JsonObject
+        {
+            ["set"] = costs.Setting, ["on"] = costs.Shown, ["plan"] = costs.Plan, ["asOf"] = Prices.AsOf,
+            ["budget"] = costs.Budget, ["updated"] = costs.Updated?.ToUnixTimeSeconds(),
+        };
+        var slots = new Dictionary<string, JsonNode>
+        {
+            ["__DATA__"] = rows, ["__TITLES__"] = titles, ["__COST__"] = cost, ["__PRICES__"] = prices,
+        };
         using var stream = typeof(Report).Assembly.GetManifestResourceStream("Report.html")!;
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Replace("__DATA__", rows.ToJsonString()).Replace("__TITLES__", titles.ToJsonString());
+        return Regex.Replace(reader.ReadToEnd(), string.Join('|', slots.Keys), slot => slots[slot.Value].ToJsonString());
     }
 }
