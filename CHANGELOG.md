@@ -7,6 +7,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+### Added
+
+- **Subagents in the usage report**: two new blocks under By day. "Main and subagents" shows how
+  many tokens went to the main conversations and how many to subagents, "By agent" which types of
+  subagent used the most. The filters apply to both; without subagents in the selection both are
+  hidden.
+
+### Changed
+
+- **The totals in the usage report are higher than before**: it used to skip the logs of
+  subagents, and now counts them, in the session that started them. It also takes the final token
+  count of a reply instead of the first one logged. You did not use more: the report missed it.
+  The Msgs column and the advice to run /compact are still about the main conversation only.
+- **The usage report needs far less memory**: logs are read line by line, not loaded whole.
+
+### Fixed
+
+- **Usage report**: a log that Claude Code is writing at the moment is no longer left out, and a
+  folder that Claude Code deletes while the report is being built no longer empties it.
+
 ## [1.0.3] - 2026-11-25
 
 ### Changed
