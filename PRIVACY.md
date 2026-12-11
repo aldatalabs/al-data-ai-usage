@@ -23,6 +23,9 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - Settings, the last successful fetch and the generated report, in your local application
   data folder. Uninstalling the app removes them.
+- If you switch "API cost estimate" on the report page, your browser remembers that one choice
+  until you change the setting in the menu or clear the browser's site data. Uninstalling the
+  app does not remove it.
 
 ## Contact
 
