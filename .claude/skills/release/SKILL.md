@@ -28,6 +28,12 @@ number is what the widget shows beside Exit.
 git checkout main && git pull
 git checkout release/X.Y.Z                # the open one; none: git checkout -b release/X.Y.Z
 git push -u origin release/X.Y.Z
+```
+
+Check the prices of the usage report, `src/AiUsage/Core/Prices.cs`, against the price list, as section 2 of the
+guide says, and commit them on their own; `AsOf` changes even when no price did. Only a release updates them. Then:
+
+```bash
 dotnet run tools/bump_version.cs -- X.Y.Z # never edit VersionPrefix or the changelog header by hand
 dotnet build src/AiUsage
 ```

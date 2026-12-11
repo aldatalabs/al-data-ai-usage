@@ -110,8 +110,9 @@ the MSIX and the Store ships it. Full process in `development_guides/dev_guide.m
 
 1. Branch off `main`: `git checkout -b release/X.Y.Z`; merge finished feature branches into it,
    never into `main`.
-2. `dotnet run tools/bump_version.cs -- X.Y.Z`. Never by hand: it writes `VersionPrefix` in
-   `src/AiUsage/AiUsage.csproj` and closes `[Unreleased]` in `CHANGELOG.md` as `[X.Y.Z] - date`.
+2. Check the prices of the usage report, `src/AiUsage/Core/Prices.cs`, by section 2 of the guide and
+   commit them on their own. Then `dotnet run tools/bump_version.cs -- X.Y.Z`. Never by hand: it
+   writes `VersionPrefix` in `src/AiUsage/AiUsage.csproj` and closes `[Unreleased]` in `CHANGELOG.md` as `[X.Y.Z] - date`.
 3. Commit `bump version to X.Y.Z`, tag `vX.Y.Z`, push the branch and the tag, merge back to
    `main` with `--no-ff`, push `main`.
 4. The tag runs `.github/workflows/msix.yml`: it builds the package and, once the Partner Center
