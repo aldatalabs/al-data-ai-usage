@@ -30,6 +30,15 @@ git push -u origin release/X.Y.Z
 git merge --no-ff <feature-branch>      # each finished feature lands here, not on main
 ```
 
+The agent factory (`factory_guide.md`) does the same on its own: it merges into the open release branch, the highest
+`release/X.Y.Z` above the last tag, or makes one from `main`. Locally: nothing is pushed until you do it. So look first,
+`git branch --list "release/*"`, and go on with that branch instead of a new one. When the number no longer fits what
+was collected (a fix became a feature), rename it before the first push and the bump:
+
+```bash
+git branch -m release/1.0.4 release/1.1.0
+```
+
 A release branch stays open as long as it takes to collect what is going out; the bump is
 the last thing that happens on it. Until then `CHANGELOG.md` collects entries under
 `[Unreleased]`, written as the features merge, not reconstructed at the end.

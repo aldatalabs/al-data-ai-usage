@@ -11,3 +11,5 @@ dist/
 # .NET build output
 bin/
 obj/
+.local/
+.claude/scheduled_tasks.lock

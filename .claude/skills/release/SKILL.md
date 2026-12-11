@@ -11,17 +11,22 @@ number is what the widget shows beside Exit.
 
 ## Before anything
 
-1. `git status` is clean and you are on `main` or on an open `release/X.Y.Z` branch.
-2. `CHANGELOG.md` has content under `[Unreleased]`. If it is empty, stop and ask what is going
-   out: entries are written with the change, not invented at release time.
-3. Pick the number by the rule in the guide: patch for a fix, minor for anything the user can see
-   or set, major when an old config stops working.
+1. `git status` is clean.
+2. `git branch --list "release/*"` and `git tag`: a release branch above the last tag is **open**, as a rule made by the
+   agent factory, and holds the merged work. Check it out; do not start another one from `main`. It may exist only
+   on this machine: the factory never pushes.
+3. On that branch (none is open: on `main`) `CHANGELOG.md` has content under `[Unreleased]`. If it is empty, stop and ask
+   what is going out: entries are written with the change, not invented at release time.
+4. Pick the number by the rule in the guide: patch for a fix, minor for anything the user can see
+   or set, major when an old config stops working. The open branch has another number: rename it before the
+   first push and the bump, `git branch -m release/OLD release/X.Y.Z`.
+5. `/aium-factory status`: a task that is not merged yet is not in this release. Say so.
 
 ## Steps
 
 ```bash
 git checkout main && git pull
-git checkout -b release/X.Y.Z             # skip if it already exists
+git checkout release/X.Y.Z                # the open one; none: git checkout -b release/X.Y.Z
 git push -u origin release/X.Y.Z
 dotnet run tools/bump_version.cs -- X.Y.Z # never edit VersionPrefix or the changelog header by hand
 dotnet build src/AiUsage

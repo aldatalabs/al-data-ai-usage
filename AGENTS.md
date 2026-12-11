@@ -59,6 +59,7 @@ everything the user can pick lives in JSON at the repo root (`locales/`, `palett
 | `locales/`, `palettes/` | Translations and palettes, one JSON file each. |
 | `tools/build_msix.cs`, `tools/msix/` | The Store build: a .NET file-based script, the `AppxManifest.xml` template, package identity, tile icons. Guide: `development_guides/store_guide.md`. |
 | `tools/bump_version.cs` | The release bump: `VersionPrefix` in the csproj and the changelog header. |
+| `tools/factory/` | The agent factory: `factory.ps1` (worktree, checks, merge into the release branch), `widget.ps1` (drives the running widget for QA). Guide: `development_guides/factory_guide.md`. |
 
 ### Drawing
 
@@ -120,12 +121,25 @@ Rules: changelog entries go under `[Unreleased]` as part of the change itself, n
 time. The version beside Exit in the menu is how a user tells you which build they are on;
 every bug report starts with it.
 
+## Agent factory
+
+`/aium-factory <task>` takes a task from a specification to a merge in the open `release/X.Y.Z` branch;
+`/aium-review` reviews a change made by hand. Guide: `development_guides/factory_guide.md`.
+
+- Any agent can use the scripts. Before handing over a branch `factory/<slug>`:
+  `powershell -NoProfile -ExecutionPolicy Bypass -File tools/factory/factory.ps1 check <slug>`.
+- `factory.ps1 run` is the way to try a worktree's build: it gives the widget a throwaway profile and puts the
+  installed one back. If it was interrupted: `factory.ps1 restore`.
+- The factory never pushes, tags or bumps a version. It merges into the open release branch: the highest `release/X.Y.Z`
+  above the last tag. A release starts by looking for that branch, see `development_guides/dev_guide.md`.
+
 ## Agent Tooling Layout
 
 | What | Where | Shared? |
 |---|---|---|
 | Repo instructions | `AGENTS.md` | **Yes** — Codex and Copilot read it natively; `CLAUDE.md` imports it with `@AGENTS.md`. |
-| Skills | `.claude/skills/` | Claude Code only. `release` walks the release flow; `restart-widget` runs the new code and puts the installed widget back. Anything a skill teaches that other agents also need belongs in this file. |
+| Skills | `.claude/skills/` | Claude Code only. `release` walks the release flow; `restart-widget` runs the new code and puts the installed widget back; `aium-factory` and `aium-review` start the factory and the review. Anything a skill teaches that other agents also need belongs in this file. |
+| Factory | `.claude/agents/aium-*.md`, `.claude/workflows/`, `.claude/factory/RULES.md` | Claude Code only; the scripts in `tools/factory/` are for everyone. Runs and reviews are in `.local/`, gitignored. |
 | Permissions | `.claude/settings*.json` | No. `settings.local.json` is gitignored. |
 | Long-term memory | Claude Code's per-project memory dir, outside the repo | No. Durable project facts go in this file or `development_guides/`. |
 
