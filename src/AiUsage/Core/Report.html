@@ -25,35 +25,77 @@ code{color:var(--dim)}
 tr.s{cursor:pointer}tr.s:hover{background:var(--track)}
 .rec{border-left:3px solid var(--warn);padding:4px 12px;margin:8px 0}.ok{border-color:var(--bar)}
 .note{color:var(--dim)}
+.chk{display:flex;align-items:center;gap:10px;cursor:pointer}
+.chk input{width:17px;height:17px;margin:0;accent-color:var(--bar);color-scheme:light dark;cursor:pointer}
+#usdnote{margin:6px 0 0 27px;font-size:12px}
+.k small{display:block;font-size:13px;margin-top:2px}.k small.note{font-size:12px}
+.u{width:68px;text-align:right}
+#unpriced{overflow-wrap:anywhere}
+.cost{container-type:inline-size}.cost .k{row-gap:16px}
+.cost .scroll{overflow-x:auto;color-scheme:light dark}
+.cost th,.cost td{padding:5px 6px}
+.cost #sessions{min-width:500px}
+.cost #sessions td:nth-child(3){max-width:0;width:55%}.cost #sessions td:nth-child(5){max-width:0;width:45%}
+#prices th{cursor:default}#prices th:nth-child(n+3),#prices td:nth-child(n+3){text-align:right}#prices td{max-width:none}
+@container(max-width:640px){#sessions th:nth-child(4),#sessions td:nth-child(4){display:none}}
+@container(max-width:480px){.r{flex-wrap:wrap;row-gap:3px;margin:7px 0}.l{flex:1}.v{width:auto}.b{order:1;flex:0 0 100%}}
 </style>
 <aside class="bar">
+ <label class="chk"><input type="checkbox" id="usd" autocomplete="off" aria-describedby="usdnote">API cost estimate</label>
+ <p class="note" id="usdnote"></p>
  <h3>Period</h3><div class="f" id="presets"></div>
  <h3>Sessions</h3><div class="f" id="activity"></div>
  <h3>Project</h3><div class="tags" id="project"></div>
  <p class="note" id="sel"></p>
 </aside>
-<main>
+<main id="main">
 <h1>AI usage analytics</h1>
 <div class="k" id="kpi"></div>
 <h2>Recommendations</h2><div id="recs"></div>
+<div id="went" hidden><h2>What the money went to</h2><div id="parts"></div><p class="note" id="unpriced"></p></div>
 <h2>By day</h2><div id="days"></div>
+<div id="subs" hidden><h2>Main and subagents</h2><div id="split"></div>
+<h2>By agent</h2><div id="agents"></div></div>
 <h2>By project</h2><div id="projects"></div>
 <h2>By model</h2><div id="models"></div>
 <h2>Sessions <span class="note">(click a row to filter by that session; click a header to sort)</span></h2>
-<table id="sessions"></table>
-<p class="note">Source: local Claude Code logs. Tokens only, no cost. Dates are local time.</p>
+<div class="scroll"><table id="sessions"></table></div>
+<div id="history" hidden><h2>Prices used <span class="note">(API list prices per 1M tokens; each day is counted at the price of that day)</span></h2>
+<div class="scroll"><table id="prices"></table></div>
+<p class="note">Cache writes: 1.25x the input price for 5 minutes, 2x for 1 hour. Fast mode: 2x. US-only inference: 1.1x. Web search: $0.01 each.</p></div>
+<p class="note" id="foot"></p>
 </main>
 <script>
 const DATA = __DATA__;
 const TITLES = __TITLES__;
+const COST = __COST__;
+const PRICES = __PRICES__;
 const $ = id => document.getElementById(id);
 const fmt = n => n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n));
-const tot = r => r.in+r.out+r.cw+r.cr;
+const tot = r => r.in+r.out+r.cw5m+r.cw1h+r.cr;   // cache writes: for 5 minutes and for 1 hour
+// r.c: dollars by kind, [output, cache reads, writes for 5 minutes, for 1 hour, input, web search]; missing = no price for the model
+const usd = r => r.c ? r.c.reduce((a,b)=>a+b,0) : 0;
+const money = v => v>=999.995?'$'+Math.round(v).toLocaleString('en-US'):v>=.01?'$'+v.toFixed(2):v>0?'<$0.01':'$0.00';
+const cost = g => g && g.c ? money(usd(g)) : '–';
 const name = id => TITLES[id] || 'Untitled';
 const esc = s => s.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const when = t => { const d = new Date(t*1000), hm = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  return iso(d)===iso(new Date()) ? hm : iso(d)+' '+hm; };
 const ACTIVE_MIN = 60;   // a session is active if its last reply is no older than this
-const state = {from:'', to:'', project:'', session:'', activity:'all', sort:'tokens', desc:true};
+const KEY = 'al-data-ai-usage.report_cost';
+// The page opens by the widget's setting; a choice made here holds until that setting changes.
+// A browser may keep nothing for a local file: then the setting alone decides.
+function kept(){
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY));
+    if(v && v.set===COST.set) return v.on===true;
+    localStorage.removeItem(KEY);
+  } catch {}
+  return COST.on;
+}
+function keep(){ try { localStorage.setItem(KEY, JSON.stringify({set:COST.set, on:state.cost})); } catch {} }
+const state = {from:'', to:'', project:'', session:'', activity:'all', sort:'tokens', desc:true, cost:kept()};
 const days = [...new Set(DATA.map(r=>r.d))].sort();
 const lastDay = days[days.length-1] || iso(new Date());
 const back = n => { const d = new Date(lastDay+'T00:00:00'); d.setDate(d.getDate()-n+1); return iso(d); };
@@ -62,33 +104,68 @@ function group(rows, key){
   const m = new Map();
   for (const r of rows){
     const k = key(r); let g = m.get(k);
-    if(!g){ g={k,in:0,out:0,cw:0,cr:0,n:0,first:r.d,last:r.d,p:r.p,models:{}}; m.set(k,g); }
+    if(!g){ g={k,in:0,out:0,cw5m:0,cw1h:0,cr:0,n:0,crn:0,first:r.d,last:r.d,p:r.p,models:{}}; m.set(k,g); }
     g.t=Math.max(g.t||0,r.t||0);
-    g.in+=r.in; g.out+=r.out; g.cw+=r.cw; g.cr+=r.cr; g.n+=r.n;
+    if(r.c){ g.c=g.c||r.c.map(()=>0); r.c.forEach((v,i)=>g.c[i]+=v); }
+    if(!r.a && !g.own){ g.own=true; g.p=r.p; }   // a subagent may work in another folder: the project is the main conversation's
+    g.in+=r.in; g.out+=r.out; g.cw5m+=r.cw5m; g.cw1h+=r.cw1h; g.cr+=r.cr;
+    if(!r.a){ g.n+=r.n; g.crn+=r.cr; }   // r.a: a subagent. Msgs and their cache reads are the main conversation's
     if(r.d<g.first) g.first=r.d; if(r.d>g.last) g.last=r.d;
     g.models[r.m]=(g.models[r.m]||0)+tot(r);
   }
   return [...m.values()];
 }
-function bars(el, groups, top, ordered){
+const line = (label, title, value, width, dollars) => `<div class="r"><span class="l" title="${esc(title)}">${label}</span>`+
+  `<span class="b"><i style="width:${width.toFixed(1)}%"></i></span><span class="v">${value===null?'':fmt(value)}</span>${state.cost?`<span class="u">${esc(dollars)}</span>`:''}</div>`;
+function bars(el, groups, top, ordered, label = esc){
   const rows = (ordered ? groups : groups.sort((a,b)=>tot(b)-tot(a))).slice(0,top);
   const peak = Math.max(1,...rows.map(tot));
-  el.innerHTML = rows.map(g=>`<div class="r"><span class="l" title="${esc(g.k)}">${esc(g.k)}</span>`+
-    `<span class="b"><i style="width:${Math.max(1,tot(g)/peak*100).toFixed(1)}%"></i></span><span class="v">${fmt(tot(g))}</span></div>`).join('')
+  el.innerHTML = rows.map(g=>line(label(g.k), g.k, tot(g), Math.max(1,tot(g)/peak*100), cost(g))).join('')
     || '<span class="note">No data</span>';
+}
+// "plugin:agent" -> the agent first, the plugin dimmed after it: the ellipsis then cuts the plugin, not the agent.
+const agentLabel = k => { const i = k.lastIndexOf(':');
+  return i>0 && i<k.length-1 ? `${esc(k.slice(i+1))} <span class="note">${esc(k.slice(0,i))}</span>` : esc(k); };
+// Two parts of one total: the percentages add up to 100, and a share that is there never reads 0%.
+function split(el, main, sub, dollars){
+  const p = sub/(main+sub)*100, r = Math.round(p);
+  const share = !main ? ['0%','100%'] : p<1 ? ['>99%','<1%'] : p>99 ? ['<1%','>99%'] : [100-r+'%', r+'%'];
+  el.innerHTML = [['Main sessions',main],['Subagents',sub]].map(([l,v],i)=>
+    line(`${l} <span class="note">${esc(share[i])}</span>`, l, v, v ? Math.max(1,v/(main+sub)*100) : 0, dollars[i])).join('');
+}
+const NOTE = {enterprise:'. Your contract and other devices may differ.', flat:': your plan is a flat fee.'};
+const pct = p => p<1?'<1%':p>99&&p<100?'>99%':Math.round(p)+'%';
+function spent(all, rows){
+  const c = all.c || [], total = usd(all);
+  const parts = [['Output',c[0],all.out],['Cache reads',c[1],all.cr],['Cache writes, 5 min',c[2],all.cw5m],['Cache writes, 1 hour',c[3],all.cw1h],['Input',c[4],all.in],['Web search',c[5],null]]
+    .filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  const un = group(rows.filter(r=>!r.c && tot(r)), r=>r.m).sort((a,b)=>tot(b)-tot(a));
+  $('parts').innerHTML = parts.map(([l,v,t])=>line(`${l} <span class="note">${esc(pct(v/total*100))}</span>`, l, t, Math.max(1,v/parts[0][1]*100), money(v))).join('')
+    || (un.length ? '' : '<span class="note">No data</span>');
+  $('unpriced').textContent = un.length ? 'Not priced: '+un.map(g=>`${g.k}, ${fmt(tot(g))} tokens`).join('; ')+'. Left out of every sum here.' : '';
+  const spans = {};   // model -> the days of the selection
+  for(const r of rows) if(r.c) (spans[r.m] = spans[r.m]||new Set()).add(r.d);
+  const row = (label,since,p) => `<tr><td>${esc(label)}</td><td>${since}</td>${p.map(v=>`<td>$${v.toFixed(2)}</td>`).join('')}</tr>`;
+  const used = Object.keys(spans).sort().flatMap(m=>PRICES[m].flatMap(([since,...p],i,all)=>{
+    const next = all[i+1];
+    if(![...spans[m]].some(d=>(!i||d>=since)&&(!next||d<next[0]))) return [];
+    return p.length>3 ? [row(m+', up to 100k input',since,p.slice(0,3)), row(m+', over 100k input',since,p.slice(3))] : [row(m,since,p)];
+  }));
+  $('prices').innerHTML = '<tr><th>Model</th><th>Since</th><th>Input</th><th>Output</th><th>Cache read</th></tr>'+used.join('');
+  $('history').hidden = !used.length;
 }
 function recommend(rows, sessions){
   const out = [], all = group(rows, ()=>'all')[0];
   if(!all){ return ['<div class="rec ok">No activity in this range.</div>']; }
-  const total = tot(all), input = all.in+all.cw+all.cr;
+  const total = tot(all), input = total-all.out;
   const hit = input ? all.cr/input : 1;
   if(input>1e6 && hit<0.8) out.push(`Cache hit rate is ${(hit*100).toFixed(0)}% (healthy is 85%+). Long idle gaps and frequent context changes make the prompt cache expire — keep working in one session instead of restarting.`);
   const opus = Object.entries(all.models).filter(([m])=>/opus/i.test(m)).reduce((a,[,v])=>a+v,0);
   if(total && opus/total>0.7) out.push(`${(opus/total*100).toFixed(0)}% of tokens went to Opus models. Routine edits, search and boilerplate usually run fine on Sonnet — switch with /model and keep Opus for hard design and debugging.`);
   const big = sessions.slice().sort((a,b)=>tot(b)-tot(a))[0];
   if(big && sessions.length>1 && tot(big)/total>0.4) out.push(`One session ("${esc(name(big.k))}", ${big.first}) used ${(tot(big)/total*100).toFixed(0)}% of all tokens. Split long work with /clear between unrelated tasks.`);
-  const heavy = sessions.filter(s=>s.n>=30 && s.cr/s.n>150000).sort((a,b)=>b.cr/b.n-a.cr/a.n)[0];
-  if(heavy) out.push(`Session "${esc(name(heavy.k))}" (${heavy.first}) re-reads about ${fmt(heavy.cr/heavy.n)} cached tokens on every message. Run /compact when a conversation gets that heavy.`);
+  const heavy = sessions.filter(s=>s.n>=30 && s.crn/s.n>150000).sort((a,b)=>b.crn/b.n-a.crn/a.n)[0];
+  if(heavy) out.push(`Session "${esc(name(heavy.k))}" (${heavy.first}) re-reads about ${fmt(heavy.crn/heavy.n)} cached tokens on every message. Run /compact when a conversation gets that heavy.`);
   const outShare = total ? all.out/total : 0;
   if(total>1e6 && outShare<0.002) out.push(`Output is only ${(outShare*100).toFixed(2)}% of tokens: almost all volume is context being re-read. Shorter sessions and a leaner CLAUDE.md reduce it the most.`);
   return out.length ? out.map(t=>`<div class="rec">${t}</div>`) : ['<div class="rec ok">Nothing stands out — usage in this range looks healthy.</div>'];
@@ -101,22 +178,36 @@ function render(){
   document.querySelectorAll('#activity button').forEach(b=>b.classList.toggle('on', b.dataset.a===state.activity));
   document.querySelectorAll('#project button').forEach(b=>b.classList.toggle('on', b.dataset.p===state.project));
   const shown = state.session ? rows.filter(r=>r.s===state.session) : rows;
-  const all = group(shown, ()=>'all')[0] || {in:0,out:0,cw:0,cr:0,n:0};
-  $('kpi').innerHTML = [[fmt(tot(all)),'tokens total'],[fmt(all.out),'output'],[fmt(all.cr),'cache reads'],
-    [new Set(shown.map(r=>r.d)).size,'active days'],[state.session?1:sessions.length,'sessions']]
-    .map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('');
+  const all = group(shown, ()=>'all')[0] || {in:0,out:0,cw5m:0,cw1h:0,cr:0,n:0};
+  const active = new Set(shown.map(r=>r.d)).size, c = all.c && all.c.map(money);
+  $('usd').checked = state.cost;
+  $('main').className = state.cost ? 'cost' : '';
+  $('went').hidden = $('history').hidden = !state.cost;
+  if(state.cost) spent(all, shown);
+  $('foot').textContent = 'Source: local Claude Code logs, subagents included. Msgs: main conversation only. '
+    +(state.cost ? `Dates are local time. Dollars are a guide by API list prices as of ${COST.asOf}, not a bill.` : 'Tokens only, no cost. Dates are local time.');
+  const tiles = [[fmt(tot(all)),'tokens total',cost(all)],[fmt(all.out),'output',c?c[0]:'–'],[fmt(all.cr),'cache reads',c?c[1]:'–'],
+    [active,'active days',c?money(usd(all)/active)+' a day':'–'],[state.session?1:sessions.length,'sessions']]
+    .map(([v,l,d])=>`<div><b>${v}</b><span>${l}</span>${state.cost&&d?`<small>${esc(d)}</small>`:''}</div>`);
+  if(state.cost && COST.budget) tiles.push(`<div title="Claude's own figure for the whole account. The filters do not change it."><b>${esc(COST.budget)}</b><span>included budget</span><small class="note">from Claude${COST.updated?', updated '+when(COST.updated):''}</small></div>`);
+  $('kpi').innerHTML = tiles.join('');
   $('sel').innerHTML = state.session ? `Session “${esc(name(state.session))}” <code>${esc(state.session.slice(0,8))}</code> <button id="clr">clear</button>` : '';
   if(state.session) $('clr').onclick = ()=>{state.session='';render();};
   $('recs').innerHTML = recommend(shown, group(shown, r=>r.s)).join('');
   bars($('days'), group(shown, r=>r.d).sort((a,b)=>b.k<a.k?-1:1), 45, true);
+  const agents = shown.filter(r=>r.a), sub = agents.reduce((n,r)=>n+tot(r),0);
+  $('subs').hidden = !sub;
+  const by = agent => cost(group(shown.filter(r=>!r.a===!agent), ()=>'all')[0]);
+  split($('split'), tot(all)-sub, sub, [by(false), by(true)]);
+  bars($('agents'), group(agents, r=>r.a), 12, false, agentLabel);
   bars($('projects'), group(shown, r=>r.p), 12);
   bars($('models'), group(shown, r=>r.m), 12);
-  const val = {tokens:tot, out:s=>s.out, msgs:s=>s.n, date:s=>s.last, project:s=>s.p, status:s=>live.has(s.k)?1:0, title:s=>name(s.k).toLowerCase(), id:s=>s.k};
+  const val = {cost:s=>s.c?usd(s):-1, tokens:tot, out:s=>s.out, msgs:s=>s.n, date:s=>s.last, project:s=>s.p, status:s=>live.has(s.k)?1:0, title:s=>name(s.k).toLowerCase(), id:s=>s.k};
   const list = sessions.sort((a,b)=>{const x=val[state.sort](a), y=val[state.sort](b); return (x<y?-1:x>y?1:0)*(state.desc?-1:1);}).slice(0,200);
-  const head = [['date','Last active'],['status','Status'],['title','Session'],['id','ID'],['project','Project'],['msgs','Msgs'],['out','Output'],['tokens','Tokens']]
-    .map(([k,l])=>`<th data-k="${k}">${l}${state.sort===k?(state.desc?' ▾':' ▴'):''}</th>`).join('');
-  $('sessions').innerHTML = `<tr>${head}</tr>`+list.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td>${s.last}</td><td>${live.has(s.k)?'active':'idle'}</td><td title="${esc(name(s.k))}">${esc(name(s.k))}</td><td><code title="${esc(s.k)}">${esc(s.k.slice(0,8))}</code></td><td>${esc(s.p)}</td><td>${s.n}</td><td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td></tr>`).join('');
-  document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k; state.desc = state.sort===k ? !state.desc : true; state.sort=k; render();});
+  const head = [['date','Last active'],['status','Status'],['title','Session'],['id','ID'],['project','Project'],['msgs','Msgs','Main conversation only, without subagents'],['out','Output'],['tokens','Tokens'],...(state.cost?[['cost','Cost','API list prices, with its subagents. – = no price for the model']]:[])]
+    .map(([k,l,tip])=>`<th data-k="${k}"${tip?` title="${tip}"`:''}>${l}${state.sort===k?(state.desc?' ▾':' ▴'):''}</th>`).join('');
+  $('sessions').innerHTML = `<tr>${head}</tr>`+list.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td>${s.last}</td><td>${live.has(s.k)?'active':'idle'}</td><td title="${esc(name(s.k))}">${esc(name(s.k))}</td><td><code title="${esc(s.k)}">${esc(s.k.slice(0,8))}</code></td><td title="${esc(s.p)}">${esc(s.p)}</td><td>${s.n}</td><td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td>${state.cost?`<td>${esc(cost(s))}</td>`:''}</tr>`).join('');
+  document.querySelectorAll('#sessions th').forEach(th=>th.onclick=()=>{const k=th.dataset.k; state.desc = state.sort===k ? !state.desc : true; state.sort=k; render();});
   document.querySelectorAll('tr.s').forEach(tr=>tr.onclick=()=>{state.session=tr.dataset.s; render(); scrollTo(0,0);});
   document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on', b.dataset.f===state.from && b.dataset.t===state.to));
 }
@@ -129,6 +220,8 @@ document.querySelectorAll('#activity button').forEach(b=>b.onclick=()=>{state.ac
 const projects = group(DATA, r=>r.p).sort((a,b)=>tot(b)-tot(a)).map(g=>g.k);
 $('project').innerHTML = '<button data-p="">All</button>'+projects.map(p=>`<button data-p="${esc(p)}" title="${esc(p)}">${esc(p)}</button>`).join('');
 document.querySelectorAll('#project button').forEach(b=>b.onclick=()=>{state.project = state.project===b.dataset.p ? '' : b.dataset.p;state.session='';render();});
+$('usdnote').textContent = 'A guide by API list prices, not a bill'+(NOTE[COST.plan]||'.');
+$('usd').onchange = ()=>{state.cost=$('usd').checked; if(!state.cost&&state.sort==='cost'){state.sort='tokens';state.desc=true;} keep(); render();};
 state.from = back(30);
 render();
 </script>

@@ -52,7 +52,7 @@ everything the user can pick lives in JSON at the repo root (`locales/`, `palett
 
 | Folder | Purpose |
 |---|---|
-| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
+| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `Prices`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
 | `src/AiUsage/Providers/` | `IProvider`, `ClaudeUsage`, `CodexUsage`; `ProviderRegistry` lists the built-in ones. |
 | `src/AiUsage/Ui/` | `WidgetWindow` (the borderless window), `Widget` (state, refresh, menu), `Menu`, `Tray`, `Toast`, `Tooltip`, `Startup`, `Updates`, `Native`, `TkText`, `TkDraw`, `Icons`. |
 | `src/AiUsage/Ui/Layouts/` | The skins. `Skins.Make` maps a config name to one; unknown names fall back to Rows. |
@@ -110,8 +110,9 @@ the MSIX and the Store ships it. Full process in `development_guides/dev_guide.m
 
 1. Branch off `main`: `git checkout -b release/X.Y.Z`; merge finished feature branches into it,
    never into `main`.
-2. `dotnet run tools/bump_version.cs -- X.Y.Z`. Never by hand: it writes `VersionPrefix` in
-   `src/AiUsage/AiUsage.csproj` and closes `[Unreleased]` in `CHANGELOG.md` as `[X.Y.Z] - date`.
+2. Check the prices of the usage report, `src/AiUsage/Core/Prices.cs`, by section 2 of the guide and
+   commit them on their own. Then `dotnet run tools/bump_version.cs -- X.Y.Z`. Never by hand: it
+   writes `VersionPrefix` in `src/AiUsage/AiUsage.csproj` and closes `[Unreleased]` in `CHANGELOG.md` as `[X.Y.Z] - date`.
 3. Commit `bump version to X.Y.Z`, tag `vX.Y.Z`, push the branch and the tag, merge back to
    `main` with `--no-ff`, push `main`.
 4. The tag runs `.github/workflows/msix.yml`: it builds the package and, once the Partner Center

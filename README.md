@@ -215,7 +215,8 @@ through the menu.
 Useful keys: `language` (`system` by default: the Windows display language, or a code such as
 `uk`), `scale` (1.25 for large screens),
 `refresh_seconds` (minimum 60), `theme.levels` (color thresholds),
-`toasts.thresholds`.
+`toasts.thresholds`, `report_cost` (dollars in the usage report: `auto`, `on` or `off`, see
+[API cost estimate](#api-cost-estimate)).
 
 The language can also be switched from the menu. Translations are in
 `locales/<code>.json`, one file per language: en, de, es, fr, it, nl, pl,
@@ -275,12 +276,13 @@ Disable with the check mark in the "Sources" menu or in the config:
 
 ## Usage analytics
 
-Two menu items:
+Three menu items:
 
 - **Show spending analytics** — opens the usage page on claude.ai.
-- **Build usage analytics** — builds a report from **local** logs
-  (`%USERPROFILE%\.claude\projects\*\*.jsonl`, read-only) and opens it in the
-  browser.
+- **Build usage analytics** — builds a report from **local** Claude Code logs
+  (`%USERPROFILE%\.claude\projects\*\*.jsonl` and the subagents' logs in
+  `<session>\subagents\` beside them, read-only) and opens it in the browser.
+- **API cost estimate** — a check mark: whether that report opens with dollars beside the tokens.
 
 The report is a single self-contained HTML file, `analytics.html`: the data is
 embedded in the page, with period filters, active and inactive sessions with
@@ -289,6 +291,43 @@ recommendations. A build from source writes it to
 `%LOCALAPPDATA%\al-data-ai-usage\`, the Store app to its package's
 `LocalCache` folder. It is built in the background because the logs can be
 large; it covers the last 90 days (`Days` in `src/AiUsage/Core/Report.cs`).
+
+Claude Code deletes its own logs after 30 days by default, and a day without logs is gone from
+the report too. To keep more, raise `cleanupPeriodDays` in `%USERPROFILE%\.claude\settings.json`.
+
+Subagents are included: their tokens count toward the session that started them.
+Two blocks show them, and follow the same filters as the rest of the page: "Main
+and subagents" splits the tokens between the main conversations and the
+subagents, "By agent" lists the 12 types of subagent that used the most. Both
+are hidden when the selection has no subagents. The Msgs column counts the main
+conversation only.
+
+### API cost estimate
+
+What the same tokens would cost at Anthropic's
+[API list prices](https://platform.claude.com/docs/en/about-claude/pricing). It is a guide, not a
+bill: Pro, Max and Team are a flat fee, an Enterprise contract may have its own prices, and the
+logs are those of this computer only.
+
+On Enterprise it is on from the start, on the other plans off. Switch it with the check mark in
+the menu, or with the `report_cost` key: `auto` (the default) goes by the plan, `on` and `off` do
+not. The page has the same check box. The browser remembers what you choose there until you
+change the setting in the menu.
+
+With the estimate on, dollars stand beside the tokens in the tiles at the top, in every block of
+bars and in the Cost column of the sessions, and there is more on the page:
+
+- **What the money went to** — output, cache reads, cache writes for 5 minutes and for 1 hour,
+  input and web searches, each with its share.
+- **Included budget** — Enterprise only: Claude's own figure for the whole account, as of the
+  last refresh of the widget. The filters do not change it.
+- **Prices used** — the price history behind the sums: each model, the day its price began, and
+  the price of input, output and cache reads.
+
+Every day is counted at the price of that day, so a price change does not touch the days before
+it. The prices are part of the app (`src/AiUsage/Core/Prices.cs`) and are updated with it; nothing
+is downloaded. A model the app has no price for is left out of the sums and named under "Not
+priced", with its tokens.
 
 ## Sources
 

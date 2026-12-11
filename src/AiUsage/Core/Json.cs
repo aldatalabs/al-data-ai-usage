@@ -71,7 +71,7 @@ public static class Json
                     ? raw
                     : null;
             case JsonValueKind.String:
-                return double.TryParse(value.GetValue<string>(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+                return double.TryParse(AsString(value), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
                     ? parsed
                     : null;
             default:
@@ -85,12 +85,19 @@ public static class Json
     {
         if (node is not JsonValue value)
             return null;
-        return value.GetValueKind() switch
+        try
         {
-            JsonValueKind.String => value.GetValue<string>(),
-            JsonValueKind.Number => value.ToJsonString(),
-            _ => null,
-        };
+            return value.GetValueKind() switch
+            {
+                JsonValueKind.String => value.GetValue<string>(),
+                JsonValueKind.Number => value.ToJsonString(),
+                _ => null,
+            };
+        }
+        catch (InvalidOperationException)
+        {
+            return null;   // text cut in the middle of an emoji: half of a surrogate pair is not a string
+        }
     }
 
     /// <summary>Truthiness, as the Tk prototype read the config: null, false, 0, "" and empty containers are false.</summary>

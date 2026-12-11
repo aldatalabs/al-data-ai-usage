@@ -14,6 +14,7 @@
   "menu.autostart": "Автозапуск з Windows",
   "menu.analytics": "Показати аналітику витрат",
   "menu.report": "Побудувати аналітику використання",
+  "menu.report_cost": "Оцінка за цінами API",
   "menu.exit": "Вихід",
   "interval.minutes": "{n} хв",
   "interval.hour": "1 година",
