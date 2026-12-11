@@ -38,8 +38,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
   folder that Claude Code deletes while the report is being built no longer empties it.
 - **Usage report**: a session title cut in the middle of an emoji no longer stops the whole report
   from being built.
-- **Usage report**: the project of a session is the one of its main conversation, even when a
-  subagent worked in another folder.
 
 ## [1.0.3] - 2026-11-25
 
