@@ -278,9 +278,9 @@ Disable with the check mark in the "Sources" menu or in the config:
 Two menu items:
 
 - **Show spending analytics** — opens the usage page on claude.ai.
-- **Build usage analytics** — builds a report from **local** logs
-  (`%USERPROFILE%\.claude\projects\*\*.jsonl`, read-only) and opens it in the
-  browser.
+- **Build usage analytics** — builds a report from **local** Claude Code logs
+  (`%USERPROFILE%\.claude\projects\*\*.jsonl` and the subagents' logs in
+  `<session>\subagents\` beside them, read-only) and opens it in the browser.
 
 The report is a single self-contained HTML file, `analytics.html`: the data is
 embedded in the page, with period filters, active and inactive sessions with
@@ -289,6 +289,13 @@ recommendations. A build from source writes it to
 `%LOCALAPPDATA%\al-data-ai-usage\`, the Store app to its package's
 `LocalCache` folder. It is built in the background because the logs can be
 large; it covers the last 90 days (`Days` in `src/AiUsage/Core/Report.cs`).
+
+Subagents are included: their tokens count toward the session that started them.
+Two blocks show them, and follow the same filters as the rest of the page: "Main
+and subagents" splits the tokens between the main conversations and the
+subagents, "By agent" lists the 12 types of subagent that used the most. Both
+are hidden when the selection has no subagents. The Msgs column counts the main
+conversation only.
 
 ## Sources
 
