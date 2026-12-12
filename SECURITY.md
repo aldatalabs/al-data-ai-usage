@@ -5,8 +5,9 @@
 | What | Access | Why |
 |---|---|---|
 | `%USERPROFILE%\.claude\.credentials.json` | read-only | the Claude Code OAuth access token and the plan name |
-| `https://api.anthropic.com/api/oauth/usage` | HTTPS GET | the only network request the widget makes; the token goes in the `Authorization` header |
+| `https://api.anthropic.com/api/oauth/usage` | HTTPS GET | the only network request the widget makes on its own; the token goes in the `Authorization` header |
 | `%USERPROFILE%\.codex\sessions\**\*.jsonl` | read-only | the last rate-limit snapshot written by Codex CLI |
+| `agy usage --json` (the Antigravity CLI) | run | only when you turn the Gemini source on; `agy` makes the Google call with its own sign-in and prints your Gemini quota. The widget reads only the printed numbers, never the Antigravity sign-in |
 | `%USERPROFILE%\.claude\projects\*\*.jsonl`, `%USERPROFILE%\.claude\projects\*\*\subagents\**\*.jsonl` | read-only | token counts, models, speed, region and number of web searches of the replies, session titles, project folders and subagent types, only when you build the analytics report |
 | `%USERPROFILE%\.claude\settings.json` | read-only | `cleanupPeriodDays` alone, to say from which day the numbers of the analytics report are complete, only when you build it |
 | `%LOCALAPPDATA%\al-data-ai-usage\` | read/write | `config.json`, `cache.json`, `analytics.html` (the Store app writes the report to its own package folder) |
