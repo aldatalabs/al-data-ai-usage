@@ -28,6 +28,12 @@ internal sealed class WidgetWindow : Window
     /// <summary>A drag finished; the argument is the new top-left corner.</summary>
     public event Action<int, int>? Moved;
     public Func<bool> Locked { get; set; } = () => false;
+    /// <summary>The arrange mode: the left button arranges instead of moving the window, a double click
+    /// does not refresh. Press, move and release come with the position from the message, in DIPs.</summary>
+    public Func<bool> Arranging { get; set; } = () => false;
+    public event Action<Point>? ArrangePress, ArrangeMove, ArrangeRelease;
+    /// <summary>Esc in the arrange mode.</summary>
+    public event Action? Escaped;
 
     public IntPtr Handle { get; }
 
@@ -73,6 +79,13 @@ internal sealed class WidgetWindow : Window
             // After the click is done: a popup opened inside its handler cannot take the mouse.
             Dispatcher.BeginInvoke(() => MenuRequested?.Invoke(), System.Windows.Threading.DispatcherPriority.Input);
         };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || !Arranging())
+                return;
+            e.Handled = true;
+            Escaped?.Invoke();
+        };
     }
 
     public double PixelsPerDip
@@ -111,6 +124,12 @@ internal sealed class WidgetWindow : Window
 
     void OnLeftDown(object sender, MouseButtonEventArgs e)
     {
+        if (Arranging())
+        {
+            CaptureMouse();
+            ArrangePress?.Invoke(e.GetPosition(this));
+            return;
+        }
         if (e.ClickCount == 2)
         {
             DoubleClicked?.Invoke();
@@ -124,6 +143,11 @@ internal sealed class WidgetWindow : Window
 
     void OnMove(object sender, MouseEventArgs e)
     {
+        if (Arranging())
+        {
+            ArrangeMove?.Invoke(e.GetPosition(this));
+            return;
+        }
         if (drag is not { } offset || !Native.GetCursorPos(out var cursor))
             return;
         Native.SetWindowPos(Handle, IntPtr.Zero, cursor.X - offset.X, cursor.Y - offset.Y, 0, 0,
@@ -132,6 +156,12 @@ internal sealed class WidgetWindow : Window
 
     void OnLeftUp(object sender, MouseButtonEventArgs e)
     {
+        if (Arranging())
+        {
+            ReleaseMouseCapture();
+            ArrangeRelease?.Invoke(e.GetPosition(this));
+            return;
+        }
         if (drag is null)
             return;
         drag = null;

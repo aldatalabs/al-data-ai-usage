@@ -47,6 +47,17 @@ internal sealed class Tooltip(Func<WidgetWindow> current, Func<string> text, Fun
         window = null;
     }
 
+    /// <summary>A line that stays until Hide, with no watch on the pointer: the arrange mode's hint. On the
+    /// widget's own background, so it reads in a light palette too.</summary>
+    public void Pin(string content)
+    {
+        Hide();
+        var colors = theme();
+        window = new TipWindow(content, colors.Text, colors.Dim, widget.PixelsPerDip, colors.Bg);
+        Place(window);
+        window.Show();
+    }
+
     void CancelShow()
     {
         pending?.Stop();
@@ -112,14 +123,16 @@ internal sealed class Tooltip(Func<WidgetWindow> current, Func<string> text, Fun
         readonly TkText.Run[] lines;
         readonly IntPtr handle;
         readonly int edge, insetX, insetY, labelW, labelH, line, ascent;
+        readonly Brush fill;
 
         public double Ppd { get; }
         public int PixelWidth => labelW + 2 * edge;
         public int PixelHeight => labelH + 2 * edge;
 
-        public TipWindow(string text, Color foreground, Color frame, double ppd)
+        public TipWindow(string text, Color foreground, Color frame, double ppd, Color? plate = null)
         {
             Ppd = ppd;
+            fill = plate is { } color ? Frozen(color) : Fill;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
@@ -155,7 +168,7 @@ internal sealed class Tooltip(Func<WidgetWindow> current, Func<string> text, Fun
 
         void Draw(DrawingContext dc)
         {
-            dc.DrawRectangle(Fill, null, new Rect(edge / Ppd, edge / Ppd, labelW / Ppd, labelH / Ppd));
+            dc.DrawRectangle(fill, null, new Rect(edge / Ppd, edge / Ppd, labelW / Ppd, labelH / Ppd));
             for (var i = 0; i < lines.Length; i++)
                 TkText.DrawOnBaseline(dc, lines[i], edge + insetX, edge + insetY + i * line + ascent);
         }

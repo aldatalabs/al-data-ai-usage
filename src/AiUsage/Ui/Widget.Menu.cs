@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Windows.Threading;
 using AlData.AiUsage.Core;
 using AlData.AiUsage.Providers;
 using AlData.AiUsage.Ui.Layouts;
@@ -36,6 +37,7 @@ public sealed partial class Widget
     /// <summary>At the cursor, from the widget or the tray.</summary>
     void PopupMenu()
     {
+        EndArrange();
         tooltip.Hide();
         menu?.Close();
         menu = BuildMenu();
@@ -58,6 +60,11 @@ public sealed partial class Widget
         var arrangements = look.AddSubmenu(T("menu.arrange"), Icons.Arrange);
         foreach (var name in Layout.Arrangements)
             arrangements.AddRadio(T($"arrange.{name}"), name == layout.Arrange, () => SetOption("arrange", name));
+        arrangements.AddSeparator();
+        // after the menu has closed: the widget takes the foreground from it
+        arrangements.AddCommand(T("arrange.order"), () => window.Dispatcher.BeginInvoke(() => EnterArrange(), DispatcherPriority.Input),
+                                enabled: CanArrange);
+        arrangements.AddCommand(T("arrange.reset"), ResetOrder, enabled: HasOrder);
 
         var lines = look.AddSubmenu(T("menu.lines"), Icons.Lines);
         var currentLines = cfg.HasValue("lines") ? Json.AsString(cfg["lines"]) : "auto";
@@ -100,7 +107,7 @@ public sealed partial class Widget
         var sources = root.AddSubmenu(T("menu.sources"), Icons.Sources);
         foreach (var (key, title, enabled) in ProviderRegistry.Catalog(cfg))
         {
-            var known = gauges.Where(g => g.Provider == key).ToList();
+            var known = Ordered.Where(g => g.Provider == key).ToList();
             if (known.Count == 0)
             {
                 sources.AddCheck(title, enabled, () => SetProvider(key, !enabled));
@@ -304,6 +311,19 @@ public sealed partial class Widget
         if (!visible)
             list.Add(key);
         store[slot] = new JsonArray(list.Select(k => (JsonNode?)k).ToArray());
+        Config.Save(cfg);
+        Redraw();
+        UpdateTray();
+    }
+
+    /// <summary>Back to the order of the data: sources as the config lists the providers, gauges as each
+    /// source sends them. Nothing else changes.</summary>
+    void ResetOrder()
+    {
+        cfg["source_order"] = new JsonArray();
+        foreach (var (_, node) in cfg.Obj("providers") ?? new JsonObject())
+            if (node is JsonObject settings && settings.ContainsKey("order"))
+                settings["order"] = new JsonArray();
         Config.Save(cfg);
         Redraw();
         UpdateTray();
