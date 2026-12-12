@@ -41,7 +41,8 @@ check is running it. After a change to anything the user sees, restart the widge
 ## Running
 
 Config lives in `%LOCALAPPDATA%\al-data-ai-usage\config.json`, copied from
-`config.default.json` on first run. The cache of the last successful fetch is beside it.
+`config.default.json` on first run. The cache of the last successful fetch is beside it, and
+`history.json`, the usage report's own daily totals of the days Claude Code has deleted.
 Deleting the folder resets the user; nothing else on the machine is written to.
 
 ## Architecture
@@ -52,7 +53,7 @@ everything the user can pick lives in JSON at the repo root (`locales/`, `palett
 
 | Folder | Purpose |
 |---|---|
-| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `Prices`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
+| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `History`, `Prices`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
 | `src/AiUsage/Providers/` | `IProvider`, `ClaudeUsage`, `CodexUsage`, `GeminiUsage`; `ProviderRegistry` lists the built-in ones. |
 | `src/AiUsage/Ui/` | `WidgetWindow` (the borderless window), `Widget` (state, refresh, menu), `Menu`, `Tray`, `Toast`, `Tooltip`, `Startup`, `Updates`, `Native`, `TkText`, `TkDraw`, `Icons`. |
 | `src/AiUsage/Ui/Layouts/` | The skins. `Skins.Make` maps a config name to one; unknown names fall back to Rows. |

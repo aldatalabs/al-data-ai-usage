@@ -150,7 +150,7 @@ and push the tag with the workflow switched off (`gh workflow disable msix`, the
 | What | Build from source | MSIX |
 |---|---|---|
 | Code location | `src/AiUsage/bin/` | `C:\Program Files\WindowsApps\<pfn>\` (read-only) |
-| Config, cache | `%LOCALAPPDATA%\al-data-ai-usage\` | the same path when the folder already exists (a build from source ran here before); otherwise Windows may redirect it to the package's `LocalCache` |
+| Config, cache, usage history | `%LOCALAPPDATA%\al-data-ai-usage\` | the same path when the folder already exists (a build from source ran here before); otherwise Windows may redirect it to the package's `LocalCache` |
 | Usage report | `%LOCALAPPDATA%\al-data-ai-usage\analytics.html` | `%LOCALAPPDATA%\Packages\<pfn>\LocalCache\analytics.html`, written there directly: the browser runs outside the package and cannot see redirected files |
 | Autostart | shortcut in `shell:startup` | `windows.startupTask` in the manifest, state read from the registry, switch in Settings |
 | Updates | `git pull` and a rebuild | the Store, in the background or from Check for updates in the menu |

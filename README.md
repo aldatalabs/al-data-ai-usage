@@ -237,7 +237,9 @@ Useful keys: `language` (`system` by default: the Windows display language, or a
 `uk`), `scale` (1.25 for large screens),
 `refresh_seconds` (minimum 60), `theme.levels` (color thresholds),
 `toasts.thresholds`, `report_cost` (whether the usage report opens with dollars until you pick on
-the page: `auto`, `on` or `off`, see [Estimated costs](#estimated-costs)).
+the page: `auto`, `on` or `off`, see [Estimated costs](#estimated-costs)), `report_history`
+(`false`: the widget no longer saves the daily totals of the report, see
+[Complete days](#complete-days)).
 
 The language can also be switched from the menu. Translations are in
 `locales/<code>.json`, one file per language: en, de, es, fr, it, nl, pl,
@@ -332,7 +334,8 @@ The report is a single self-contained HTML file, `analytics.html`: the data is e
 page, and it needs no network. A build from source writes it to
 `%LOCALAPPDATA%\al-data-ai-usage\`, the Store app to its package's
 `LocalCache` folder. It is built in the background because the logs can be
-large; it covers the last 90 whole days, today included (`Days` in `src/AiUsage/Core/Report.cs`).
+large; it reads the last 90 whole days of logs, today included (`Days` in `src/AiUsage/Core/Report.cs`),
+and adds the older days the widget saved itself, see [Complete days](#complete-days).
 
 The page is a dashboard. At the top, the total for the period with a chart by day in the colors
 of the models, and the change against the period before; then tiles for output, cache reads, the
@@ -341,9 +344,10 @@ the side:
 
 - **Show** — Tokens, Tokens + estimated costs, or Estimated costs; see
   [Estimated costs](#estimated-costs).
-- **Period** — Today, 7 days, 30 days, This month, Last month, 90 days, or any dates From and To.
-  The arrows go to the period before and after: a whole month moves by months, anything else by
-  its own length. "Today" is the last day with activity.
+- **Period** — Today, 7 days, 30 days, This month, Last month, 90 days, or any dates From and To;
+  All time too, once the report has days older than 90 days. The arrows go to the period before
+  and after: a whole month moves by months, anything else by its own length. "Today" is the last
+  day with activity. A period longer than 92 days is charted by week, from Monday.
 - **Project** and **Sessions** (all, active now, finished) narrow the whole page. A click on a row
   of the sessions shows that session alone, "Show all again" goes back.
 - **Colors** — Green, Blue or Warm. Light or dark follows Windows.
@@ -373,7 +377,17 @@ Claude Code deletes its logs after `cleanupPeriodDays` days, set in
 days in the report are too low rather than empty. The report reads that one number and says under
 the chart from which day the numbers can be too low, and it compares with the period before only
 when that period is complete. To keep more, raise `cleanupPeriodDays`. What was deleted before
-does not come back, so the page never counts more than the last 30 days as complete.
+does not come back, so the logs never count for more than the last 30 days as complete.
+
+The widget keeps the days itself: once a day, and each time you build the report, it saves the
+daily totals of the report into `history.json` beside its settings, without session titles,
+prompts or replies. A day saved while all of its logs were still there stays complete in the
+report after Claude Code deletes them. The first save takes everything the logs still have, and
+marks the days older than the last 30 as possibly too low. After the widget has been off for a
+while, the next save fills in every day it missed; only the days older than `cleanupPeriodDays`
+(30 at most) by then stay possibly too low, and the note under the chart names them.
+`report_history: false` stops the saving, and the report still shows what was saved before; to
+forget it, delete `history.json`.
 
 ### Estimated costs
 

@@ -15,6 +15,7 @@
   "show_pace": true,
   "color_mode": "pace",
   "report_cost": "auto",
+  "report_history": true,
   "position": {
     "x": null,
     "y": null
