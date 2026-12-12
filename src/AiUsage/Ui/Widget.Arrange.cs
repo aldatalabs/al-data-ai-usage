@@ -62,7 +62,7 @@ public sealed partial class Widget
         grab = null;
         dragging = false;
         tooltip.Hide();
-        window.ReleaseMouseCapture();
+        window.LetGo();
         window.Cursor = null;
         Redraw();
     }

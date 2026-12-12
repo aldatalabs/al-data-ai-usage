@@ -34,6 +34,8 @@ internal sealed class WidgetWindow : Window
     public event Action<Point>? ArrangePress, ArrangeMove, ArrangeRelease;
     /// <summary>Esc in the arrange mode.</summary>
     public event Action? Escaped;
+    /// <summary>The left button is down in the arrange mode, and the window holds the mouse for it.</summary>
+    bool pressing;
 
     public IntPtr Handle { get; }
 
@@ -70,6 +72,7 @@ internal sealed class WidgetWindow : Window
         var style = Native.GetWindowLongPtr(Handle, Native.GwlExStyle).ToInt64();
         style = (style | Native.WsExToolWindow) & ~Native.WsExAppWindow;
         Native.SetWindowLongPtr(Handle, Native.GwlExStyle, new IntPtr(style));
+        HwndSource.FromHwnd(Handle).AddHook(ArrangeHook);
         MouseLeftButtonDown += OnLeftDown;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnLeftUp;
@@ -122,14 +125,51 @@ internal sealed class WidgetWindow : Window
         Native.SetWindowPos(Handle, Native.HwndTopmost, 0, 0, 0, 0,
                             Native.SwpNoMove | Native.SwpNoSize | Native.SwpNoActivate);
 
+    /// <summary>The arrange mode takes the left button before WPF sees it: WPF drops a message when the
+    /// cursor is not over the window, and QA drives the widget with posted ones. The position comes from
+    /// the message, in DIPs. A right click opens the menu, which ends the mode.</summary>
+    IntPtr ArrangeHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == Native.WmCaptureChanged && lParam != Handle)
+            pressing = false;   // the menu took the mouse
+        if (!Arranging())
+            return IntPtr.Zero;
+        var at = new Point(unchecked((short)lParam.ToInt64()) / PixelsPerDip, unchecked((short)(lParam.ToInt64() >> 16)) / PixelsPerDip);
+        switch (msg)
+        {
+            case Native.WmLButtonDown or Native.WmLButtonDblClk:
+                pressing = true;
+                Native.SetCapture(Handle);
+                ArrangePress?.Invoke(at);
+                handled = true;
+                break;
+            case Native.WmMouseMove:
+                ArrangeMove?.Invoke(at);
+                break;
+            case Native.WmLButtonUp:
+                LetGo();
+                ArrangeRelease?.Invoke(at);
+                handled = true;
+                break;
+            case Native.WmRButtonUp:
+                Dispatcher.BeginInvoke(() => MenuRequested?.Invoke(), System.Windows.Threading.DispatcherPriority.Input);
+                handled = true;
+                break;
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>The press of the arrange mode is over, or the mode itself: the mouse goes back.</summary>
+    public void LetGo()
+    {
+        if (!pressing)
+            return;
+        pressing = false;
+        Native.ReleaseCapture();
+    }
+
     void OnLeftDown(object sender, MouseButtonEventArgs e)
     {
-        if (Arranging())
-        {
-            CaptureMouse();
-            ArrangePress?.Invoke(e.GetPosition(this));
-            return;
-        }
         if (e.ClickCount == 2)
         {
             DoubleClicked?.Invoke();
@@ -143,11 +183,6 @@ internal sealed class WidgetWindow : Window
 
     void OnMove(object sender, MouseEventArgs e)
     {
-        if (Arranging())
-        {
-            ArrangeMove?.Invoke(e.GetPosition(this));
-            return;
-        }
         if (drag is not { } offset || !Native.GetCursorPos(out var cursor))
             return;
         Native.SetWindowPos(Handle, IntPtr.Zero, cursor.X - offset.X, cursor.Y - offset.Y, 0, 0,
@@ -156,12 +191,6 @@ internal sealed class WidgetWindow : Window
 
     void OnLeftUp(object sender, MouseButtonEventArgs e)
     {
-        if (Arranging())
-        {
-            ReleaseMouseCapture();
-            ArrangeRelease?.Invoke(e.GetPosition(this));
-            return;
-        }
         if (drag is null)
             return;
         drag = null;
