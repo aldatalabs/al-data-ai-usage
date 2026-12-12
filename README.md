@@ -1,7 +1,8 @@
 # al-data-ai-usage
 
 A desktop widget for Windows 11: fill bars for your AI usage limits, always on
-top, sitting in the free space of the taskbar. Supports Claude Code and Codex CLI.
+top, sitting in the free space of the taskbar. Supports Claude Code, Codex CLI
+and the Antigravity CLI (Gemini).
 
 Installed from the Microsoft Store, which also keeps it up to date, or built
 from source with the .NET 10 SDK. No admin rights either way.
@@ -14,7 +15,8 @@ from source with the .NET 10 SDK. No admin rights either way.
 ## Requirements
 
 - Windows 10 (2004 or later) or Windows 11
-- Claude Code, already signed in (the widget reads its token); Codex CLI is optional
+- Claude Code, already signed in (the widget reads its token); Codex CLI and the
+  Antigravity CLI (`agy`, for Gemini, signed in) are optional
 - To build from source: the [.NET 10 SDK](https://dotnet.microsoft.com/download)
 
 ## Installing
@@ -293,6 +295,30 @@ then (`resets_at` in the past), 0 % is shown.
 Disable with the check mark in the "Sources" menu or in the config:
 `providers.codex_usage.enabled = false`.
 
+## Gemini
+
+`src/AiUsage/Providers/GeminiUsage.cs` reads Antigravity CLI quota. The widget
+spawns the local command `agy usage --json` and parses what it prints; it makes
+no network request of its own — `agy` holds the OAuth token and makes the Google
+call. The output lists limit windows, each one becoming a gauge:
+
+```json
+{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[
+  {"window":"weekly","remaining_fraction":1,"reset_time":"2026-12-19T18:50:16Z"}
+]}]}}}
+```
+
+The number is a last-known snapshot (it refreshes when `agy` restarts), the same
+framing as Codex; if a window has already rolled over (`reset_time` in the past),
+0 % is shown. Every bucket becomes a gauge, so a paid tier with more windows shows
+them all.
+
+This source is **off by default**: the Antigravity CLI is niche, and on without it
+would read as "not found" for most people. Turn it on with the check mark in the
+"Sources" menu, or in the config: `providers.gemini_usage.enabled = true`. It needs
+`agy` on the `PATH` (installed from [antigravity.google](https://antigravity.google))
+and signed in with OAuth, not a Gemini API key.
+
 ## Usage analytics
 
 Two menu items:
@@ -379,12 +405,13 @@ sums and is named under Cost by type, with its tokens.
 
 ## Sources
 
-The "Sources" menu lists the built-in providers, Claude and Codex, and lets you
-turn either off with a check mark. A disabled source disappears from the gauges
-right away; an enabled one appears after the next request.
+The "Sources" menu lists the built-in providers, Claude, Codex and Gemini, and
+lets you turn each off with a check mark. A disabled source disappears from the
+gauges right away; an enabled one appears after the next request. Gemini is off
+until you turn it on.
 
-The gauge label shows whose it is: `Claude 5h`, `Codex 7d`. The name comes
-from the provider's `Title`.
+The gauge label shows whose it is: `Claude 5h`, `Codex 7d`, `Gemini 7d`. The name
+comes from the provider's `Title`.
 
 A source may serve more than one account — Claude Code can be signed in to a
 personal or a company account, with a different set of limits each. The widget

@@ -78,6 +78,9 @@
     },
     "codex_usage": {
       "enabled": true
+    },
+    "gemini_usage": {
+      "enabled": false
     }
   }
 }
