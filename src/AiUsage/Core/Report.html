@@ -185,7 +185,7 @@ function bars(el, groups, top, label = g=>esc(g.k), color){
 let chartAt = null;
 const nice = max => { const p = 10**Math.floor(Math.log10(max/4)); return [1,2,2.5,5,10].map(k=>k*p).find(k=>k*4>=max); };
 const WEEKLY = 92;
-// such a period that crosses a new year: every date the page writes names its year
+// a period over WEEKLY days that crosses a new year: every date the page writes names its year
 const yearly = () => { const [f,t] = range(); return gapDays(f,t)+1>WEEKLY && f.slice(0,4)!==t.slice(0,4); };
 function chart(rows){
   const [f,t] = range(), box = $('chart'), wk = gapDays(f,t)+1>WEEKLY;
@@ -237,8 +237,8 @@ function tips(sessions, all){
   if(input>1e6 && hit<.8) out.push([p(hit),'cache hit rate','Healthy is 85% or more. Long breaks make the cache expire: keep going in one session.']);
   const opus = Object.entries(all.models).filter(([m])=>/opus/i.test(m)).reduce((a,[,v])=>a+v,0);
   if(total && opus/total>.7) out.push([p(opus/total),'of tokens went to Opus','Routine edits and searches run fine on Sonnet. Switch with <code>/model</code>, keep Opus for design and hard bugs.']);
-  // a session with no title is told apart as in Sessions: its project and id
-  const who = s => `“${esc(name(s.k))}”`+(own(TITLES,s.k)&&TITLES[s.k] ? '' : ` (${esc(s.p)} · ${esc(s.k.slice(0,8))})`);
+  // with days from the widget's history most sessions have no title: told apart as in Sessions, by project and id
+  const who = s => `“${esc(name(s.k))}”`+(!LOGS.history || own(TITLES,s.k)&&TITLES[s.k] ? '' : ` (${esc(s.p)} · ${esc(s.k.slice(0,8))})`);
   const b = sessions.slice().sort((a,b)=>tot(b)-tot(a))[0];
   if(b && sessions.length>1 && tot(b)/total>.4) out.push([p(tot(b)/total),'went to one session',`${who(b)}. Use <code>/clear</code> between unrelated tasks.`]);
   const h = sessions.filter(s=>s.n>=30 && s.crn/s.n>150000).sort((a,b)=>b.crn/b.n-a.crn/a.n)[0];
