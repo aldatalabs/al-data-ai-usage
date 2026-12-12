@@ -48,7 +48,7 @@ task, and the menu item opens Settings > Apps > Startup to switch it.
 | Drag with the left button | move the widget; the position is saved |
 | Hover | tooltip: exact %, reset time, plan, last refresh time |
 | Double-click | refresh now |
-| Right-click | menu: sources, appearance (skin, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
+| Right-click | menu: sources, appearance (skin, arrangement, lines, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
 | Click the tray icon | hide/show the widget |
 
 The widget keeps itself on top: the taskbar is topmost too, and a click on it
@@ -62,7 +62,7 @@ overflow onto the taskbar.
 
 The menu is custom-drawn in the Windows 11 style: rounded corners, side
 flyouts, arrow-key navigation. Everything about the look lives under a single
-"Appearance" item: skin, palette, color mode and shuffle.
+"Appearance" item: skin, arrangement, lines, palette, color mode and shuffle.
 
 ## Refresh interval
 
@@ -169,6 +169,24 @@ switch by itself, within half a minute.
 A palette defines `bg`, `track`, `text`, `dim`, `levels`, `pace_levels` and is
 applied on top of `theme` from the config. A new palette = a new file.
 
+## Arrangement
+
+Menu "Arrangement": how the sources stand when there are several. The config
+key is `arrange`.
+
+| Key | Name | Layout |
+|---|---|---|
+| `stack` (default) | Stacked | sources one under another, the name above each |
+| `side` | Side by side | sources as columns, the name above each |
+| `table` | Table | a row per source, the name on the left; the columns line up |
+| `line` | One line | everything in a single row, each name on the left of its gauges |
+
+Lines works inside each source. In Table and One line, Lines "Auto" means 1.
+One line is wide: with Rows and the reset timer, two sources take about
+1,100 px; Strip, Bars or Rings keep it short. With a single source there are
+no names: Side by side is Stacked, Table and One line put every gauge in one
+row.
+
 ## Lines
 
 Menu "Lines": `Auto`, 1, 2 or 3. How many lines the gauges take — the widget
@@ -181,7 +199,8 @@ computes the rest.
 | 1 | 747×23 — a single row |
 
 `Auto` takes the skin's natural layout: `rows` and the icon skins — a column;
-`cells`, `strip`, `bars`, `rings` — a single row. The config key is `lines`.
+`cells`, `strip`, `bars`, `rings` — a single row. In the Table and One line
+arrangements `Auto` is 1. The config key is `lines`.
 
 ## Icon count
 

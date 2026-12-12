@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
   model, agent or session, sorted by any header. Periods: Today, 7 days, 30 days, This month,
   Last month, 90 days or any dates, with arrows to the period before and after. Colors: Green,
   Blue or Warm; light or dark follows Windows. The browser remembers what you pick.
+- **Arrangement**, under Appearance: how the sources stand when there are several. Stacked, one
+  under another as before; Side by side; Table, a row per source with its name on the left and the
+  columns lined up; or One line, everything in a single row. Lines still sets how many lines each source takes;
+  in Table and One line its "Auto" is one.
 - **Show, on the report page**: Tokens, Tokens + estimated costs, or Estimated costs, where the
   whole page is in dollars and goes by them. Dollars are still an estimate by API list prices,
   not a bill.
