@@ -131,7 +131,8 @@ public sealed partial class Widget
 
     Layout MakeLayout() => Skins.Make(cfg.Str("layout", "rows"), new LayoutOptions(
         theme, cfg.Num("scale", 1.0), cfg.Flag("show_reset", true), i18n, cfg.Flag("show_pace", true),
-        cfg.Str("color_mode", "pace"), cfg.Int("icons", 8), cfg["lines"], window.PixelsPerDip, window.Transparent));
+        cfg.Str("color_mode", "pace"), cfg.Int("icons", 8), cfg["lines"], window.PixelsPerDip, window.Transparent,
+        cfg.Str("arrange", "stack")));
 
     int Interval => Math.Max(MinRefresh, cfg.Int("refresh_seconds", 600));
 

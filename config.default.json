@@ -4,6 +4,7 @@
   "palette": "dark",
   "icons": 5,
   "lines": "auto",
+  "arrange": "stack",
   "shuffle_minutes": 0,
   "scale": 1.0,
   "refresh_seconds": 600,
