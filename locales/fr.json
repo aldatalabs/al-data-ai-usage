@@ -14,7 +14,6 @@
   "menu.autostart": "Démarrer avec Windows",
   "menu.analytics": "Afficher l’analyse des dépenses",
   "menu.report": "Générer l’analyse d’usage",
-  "menu.report_cost": "Estimation aux tarifs API",
   "menu.exit": "Quitter",
   "interval.minutes": "{n} min",
   "interval.hour": "1 heure",

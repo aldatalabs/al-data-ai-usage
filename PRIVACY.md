@@ -8,6 +8,9 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
   it already holds.
 - The session logs that Codex CLI keeps in your user profile, for the last rate-limit snapshot.
 - Your local Claude Code and Codex session logs, only when you build the usage report.
+- For the same report, how many days Claude Code keeps its logs (`cleanupPeriodDays`), from the
+  settings file of Claude Code in your user profile. Only that number is used; nothing else from
+  the file goes into the report.
 
 ## Where data goes
 
@@ -23,9 +26,10 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - Settings, the last successful fetch and the generated report, in your local application
   data folder. Uninstalling the app removes them.
-- If you switch "API cost estimate" on the report page, your browser remembers that one choice
-  until you change the setting in the menu or clear the browser's site data. Uninstalling the
-  app does not remove it.
+- Your browser remembers what you pick on the report page yourself: what it shows (tokens,
+  estimated costs or both), the colors, and the rows, columns and values of Your table. The
+  period, the project and the session are not kept. It stays until you clear the browser's site
+  data; uninstalling the app does not remove it.
 
 ## Contact
 

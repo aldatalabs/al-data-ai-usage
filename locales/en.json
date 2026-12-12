@@ -14,7 +14,6 @@
   "menu.autostart": "Start with Windows",
   "menu.analytics": "Show spending analytics",
   "menu.report": "Build usage analytics",
-  "menu.report_cost": "API cost estimate",
   "menu.exit": "Exit",
   "interval.minutes": "{n} min",
   "interval.hour": "1 hour",

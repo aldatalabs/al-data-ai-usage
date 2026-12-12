@@ -26,7 +26,6 @@ internal static class Icons
         Autostart = "", Exit = "", CheckUpdates = "",
         Transparent = "",
         Mail = "", Link = "",
-        Cost = "",
         Feedback = "", Bug = "", Idea = "", Rate = "", Source = "", Store = "";
 }
 

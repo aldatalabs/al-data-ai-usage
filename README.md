@@ -215,8 +215,8 @@ through the menu.
 Useful keys: `language` (`system` by default: the Windows display language, or a code such as
 `uk`), `scale` (1.25 for large screens),
 `refresh_seconds` (minimum 60), `theme.levels` (color thresholds),
-`toasts.thresholds`, `report_cost` (dollars in the usage report: `auto`, `on` or `off`, see
-[API cost estimate](#api-cost-estimate)).
+`toasts.thresholds`, `report_cost` (whether the usage report opens with dollars until you pick on
+the page: `auto`, `on` or `off`, see [Estimated costs](#estimated-costs)).
 
 The language can also be switched from the menu. Translations are in
 `locales/<code>.json`, one file per language: en, de, es, fr, it, nl, pl,
@@ -276,58 +276,87 @@ Disable with the check mark in the "Sources" menu or in the config:
 
 ## Usage analytics
 
-Three menu items:
+Two menu items:
 
 - **Show spending analytics** — opens the usage page on claude.ai.
 - **Build usage analytics** — builds a report from **local** Claude Code logs
   (`%USERPROFILE%\.claude\projects\*\*.jsonl` and the subagents' logs in
   `<session>\subagents\` beside them, read-only) and opens it in the browser.
-- **API cost estimate** — a check mark: whether that report opens with dollars beside the tokens.
 
-The report is a single self-contained HTML file, `analytics.html`: the data is
-embedded in the page, with period filters, active and inactive sessions with
-titles and IDs, tokens by kind (input / output / cache write / cache read) and
-recommendations. A build from source writes it to
+The report is a single self-contained HTML file, `analytics.html`: the data is embedded in the
+page, and it needs no network. A build from source writes it to
 `%LOCALAPPDATA%\al-data-ai-usage\`, the Store app to its package's
 `LocalCache` folder. It is built in the background because the logs can be
-large; it covers the last 90 days (`Days` in `src/AiUsage/Core/Report.cs`).
+large; it covers the last 90 whole days, today included (`Days` in `src/AiUsage/Core/Report.cs`).
 
-Claude Code deletes its own logs after 30 days by default, and a day without logs is gone from
-the report too. To keep more, raise `cleanupPeriodDays` in `%USERPROFILE%\.claude\settings.json`.
+The page is a dashboard. At the top, the total for the period with a chart by day in the colors
+of the models, and the change against the period before; then tiles for output, cache reads, the
+average active day and the sessions; Tips; Models; Projects; Subagents; Your table; Sessions. On
+the side:
 
-Subagents are included: their tokens count toward the session that started them.
-Two blocks show them, and follow the same filters as the rest of the page: "Main
-and subagents" splits the tokens between the main conversations and the
-subagents, "By agent" lists the 12 types of subagent that used the most. Both
-are hidden when the selection has no subagents. The Msgs column counts the main
-conversation only.
+- **Show** — Tokens, Tokens + estimated costs, or Estimated costs; see
+  [Estimated costs](#estimated-costs).
+- **Period** — Today, 7 days, 30 days, This month, Last month, 90 days, or any dates From and To.
+  The arrows go to the period before and after: a whole month moves by months, anything else by
+  its own length. "Today" is the last day with activity.
+- **Project** and **Sessions** (all, active now, finished) narrow the whole page. A click on a row
+  of the sessions shows that session alone, "Show all again" goes back.
+- **Colors** — Green, Blue or Warm. Light or dark follows Windows.
 
-### API cost estimate
+**Your table** is a table of your own: rows and columns by month, week, day, project, model, agent
+or session (rows only), and the values of all tokens, of output or of cache reads. Click a header
+to sort by it. It shows the first 12 rows; its total counts all of them.
+
+The browser remembers what you pick on the page: Show, Colors, and the rows, columns and values of
+Your table. Only what you pick yourself: until then the page opens as the widget says. The period,
+the project and the session start afresh each time.
+
+A project is the folder its session was started in, wherever the session went later. A worktree
+of Claude Code, `<repo>\.claude\worktrees\<name>`, counts as its repository, and a subagent
+belongs to the project of its session. Two folders with the same name in different places are one
+project.
+
+Subagents are included: their tokens count toward the session that started them. The Subagents
+block splits the tokens between the main conversations and the subagents and lists the types of
+subagent that used the most; it is hidden when the selection has no subagents. The Messages column
+counts the main conversation only.
+
+### Complete days
+
+Claude Code deletes its logs after `cleanupPeriodDays` days, set in
+`%USERPROFILE%\.claude\settings.json`, 30 by default; it keeps those of Claude Desktop. So older
+days in the report are too low rather than empty. The report reads that one number and says under
+the chart from which day the numbers can be too low, and it compares with the period before only
+when that period is complete. To keep more, raise `cleanupPeriodDays`. What was deleted before
+does not come back, so the page never counts more than the last 30 days as complete.
+
+### Estimated costs
 
 What the same tokens would cost at Anthropic's
-[API list prices](https://platform.claude.com/docs/en/about-claude/pricing). It is a guide, not a
-bill: Pro, Max and Team are a flat fee, an Enterprise contract may have its own prices, and the
-logs are those of this computer only.
+[API list prices](https://platform.claude.com/docs/en/about-claude/pricing). It is an estimate,
+not a bill: Pro, Max and Team are a flat fee, an Enterprise contract may have its own prices, and
+the logs are those of this computer only.
 
-On Enterprise it is on from the start, on the other plans off. Switch it with the check mark in
-the menu, or with the `report_cost` key: `auto` (the default) goes by the plan, `on` and `off` do
-not. The page has the same check box. The browser remembers what you choose there until you
-change the setting in the menu.
+Show, on the side of the page, has three choices. Tokens: no dollars at all. Tokens + estimated
+costs: dollars beside the tokens. Estimated costs: the blocks, the table and the sessions in
+dollars only, the bars and the order by dollars. Until you pick one there, the `report_cost` key
+decides how the page opens: `auto` (the default) opens with dollars on Enterprise and without on
+the other plans, `on` and `off` do not look at the plan. Once you pick, the browser remembers your
+choice, and the key no longer matters.
 
-With the estimate on, dollars stand beside the tokens in the tiles at the top, in every block of
-bars and in the Cost column of the sessions, and there is more on the page:
+With dollars, there is more on the page:
 
-- **What the money went to** — output, cache reads, cache writes for 5 minutes and for 1 hour,
+- **Cost by type** — output, cache reads, cache writes for 5 minutes and for 1 hour,
   input and web searches, each with its share.
-- **Included budget** — Enterprise only: Claude's own figure for the whole account, as of the
-  last refresh of the widget. The filters do not change it.
+- **Included budget** — Enterprise only, beside the estimated cost at the top: Claude's own figure
+  for the whole account, as of the last refresh of the widget. The filters do not change it.
 - **Prices used** — the price history behind the sums: each model, the day its price began, and
   the price of input, output and cache reads.
 
 Every day is counted at the price of that day, so a price change does not touch the days before
 it. The prices are part of the app (`src/AiUsage/Core/Prices.cs`) and are updated with it; nothing
-is downloaded. A model the app has no price for is left out of the sums and named under "Not
-priced", with its tokens.
+is downloaded. A model the app has no price for shows "–" instead of dollars, is left out of the
+sums and is named under Cost by type, with its tokens.
 
 ## Sources
 
