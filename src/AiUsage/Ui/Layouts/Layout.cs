@@ -12,7 +12,7 @@ namespace AlData.AiUsage.Ui.Layouts;
 /// <summary>What a skin needs from the config, read once per rebuild.</summary>
 public sealed record LayoutOptions(Theme Theme, double Scale, bool ShowReset, I18n I18n, bool ShowPace,
                                    string ColorMode, int Icons, JsonNode? Lines, double PixelsPerDip,
-                                   bool Transparent = false);
+                                   bool Transparent = false, string Arrange = "stack");
 
 /// <summary>A font the skins draw with: em size in DIPs, regular or bold Segoe UI.</summary>
 public readonly record struct Font(double Size, bool Bold);
@@ -26,6 +26,9 @@ public abstract class Layout
     protected const int DotPad = 5;
     /// <summary>The width of one icon in the icon skins; Rows sizes its bar by it.</summary>
     public const int ItemCell = 16;
+    /// <summary>How the sources stand, by config name: one under another, side by side, a table with
+    /// the names on the left, all in one row. An unknown name is the first, Stacked.</summary>
+    public static readonly string[] Arrangements = ["stack", "side", "table", "line"];
 
     readonly Dictionary<Color, SolidColorBrush> brushes = [];
     readonly Dictionary<(Color, double), Pen> pens = [];
@@ -45,6 +48,8 @@ public abstract class Layout
     public virtual bool SupportsReset => true;
     /// <summary>The skin's natural layout when lines is "auto".</summary>
     public virtual int DefaultLines => 3;
+    /// <summary>The arrangement in use, one of Arrangements.</summary>
+    public string Arrange { get; }
 
     protected Layout(LayoutOptions o)
     {
@@ -56,7 +61,10 @@ public abstract class Layout
         pixelsPerDip = o.PixelsPerDip;
         transparent = o.Transparent;
         icons = Math.Clamp(o.Icons, 3, 20);
-        lines = Json.AsDouble(o.Lines) is { } n && !double.IsNaN(n) ? Math.Clamp((int)n, 1, 3) : DefaultLines;
+        Arrange = Arrangements.Contains(o.Arrange) ? o.Arrange : Arrangements[0];
+        // Table and One line are rows of sources: there "auto" is one line each.
+        lines = Json.AsDouble(o.Lines) is { } n && !double.IsNaN(n) ? Math.Clamp((int)n, 1, 3)
+            : Arrange is "table" or "line" ? 1 : DefaultLines;
         showReset = o.ShowReset && SupportsReset;
         small = new Font(S(9), false);
         norm = new Font(S(10), false);
@@ -102,39 +110,65 @@ public abstract class Layout
     List<(string Source, List<Gauge> Block)> Blocks(IReadOnlyList<Gauge> gauges, bool captioned) =>
         captioned ? Groups(gauges) : [("", gauges.ToList())];
 
-    public Size Size(IReadOnlyList<Gauge> gauges)
-    {
-        var (cellW, cellH) = CellSize(gauges);
-        var captioned = Captioned(gauges);
-        double width = 0, height = 0;
-        foreach (var (_, block) in Blocks(gauges, captioned))
-        {
-            var (used, cols) = Grid(block);
-            width = Math.Max(width, cellW * cols + S(12) * (cols - 1));
-            height += cellH * used + (captioned ? CaptionHeight : 0);
-        }
-        return new Size(S(6) * 2 + width, S(5) * 2 + height);
-    }
+    /// <summary>A source's block in place. The caption, empty when there is none, starts at At and is
+    /// centered on it: Left, on the first line in Table and One line; above the block otherwise.
+    /// Then a rectangle per cell.</summary>
+    sealed record Placed(string Caption, Point At, bool Left, List<(Gauge Gauge, Rect Cell)> Cells);
 
-    public virtual void Draw(DrawingContext dc, IReadOnlyList<Gauge> gauges)
+    /// <summary>Where every caption and cell goes, and the size of the whole: Size and Draw both read it.
+    /// Stacked and Table go down, Side by side and One line go right. A block is never narrower than
+    /// its caption.</summary>
+    (List<Placed> Blocks, Size Size) Place(IReadOnlyList<Gauge> gauges)
     {
-        double padX = S(6), y = S(5);
         var (cellW, cellH) = CellSize(gauges);
         var captioned = Captioned(gauges);
-        foreach (var (source, block) in Blocks(gauges, captioned))
+        var groups = Blocks(gauges, captioned);
+        var left = captioned && Arrange is "table" or "line";
+        var down = Arrange is "stack" or "table";
+        // Table lines its captions up in one column; One line gives each block its own.
+        var column = left ? groups.Max(g => Measure(g.Source, small)) + S(10) : 0;
+        double x = S(6), y = S(5), width = 0, height = 0;
+        var placed = new List<Placed>();
+        foreach (var (source, block) in groups)
         {
-            if (captioned)
-            {
-                TextW(dc, source, padX, y + CaptionHeight / 2.0, small, theme.Dim);
-                y += CaptionHeight;
-            }
             var (used, cols) = Grid(block);
+            var captionW = captioned ? Measure(source, small) : 0;
+            var indent = !left ? 0 : down ? column : captionW + S(10);
+            var top = captioned && !left ? CaptionHeight : 0;
+            var w = Math.Max(indent + cellW * cols + S(12) * (cols - 1), captionW);
+            var h = top + cellH * used;
+            var cells = new List<(Gauge, Rect)>();
             for (var index = 0; index < block.Count; index++)
             {
                 var (row, col) = Math.DivRem(index, cols);
-                DrawCell(dc, padX + col * (cellW + S(12)), y + row * cellH, cellW, cellH, block[index]);
+                cells.Add((block[index], new Rect(x + indent + col * (cellW + S(12)), y + top + row * cellH, cellW, cellH)));
             }
-            y += cellH * used;
+            placed.Add(new Placed(captioned ? source : "", new Point(x, y + (left ? cellH / 2 : CaptionHeight / 2.0)), left, cells));
+            if (down)
+            {
+                width = Math.Max(width, w);
+                height += h;
+                y += h;
+            }
+            else
+            {
+                width = x + w - S(6);
+                height = Math.Max(height, h);
+                x += w + S(18);
+            }
+        }
+        return (placed, new Size(S(6) * 2 + width, S(5) * 2 + height));
+    }
+
+    public Size Size(IReadOnlyList<Gauge> gauges) => Place(gauges).Size;
+
+    public virtual void Draw(DrawingContext dc, IReadOnlyList<Gauge> gauges)
+    {
+        foreach (var (caption, at, left, cells) in Place(gauges).Blocks)
+        {
+            TextW(dc, caption, at.X, at.Y, small, left ? theme.Text : theme.Dim);
+            foreach (var (gauge, cell) in cells)
+                DrawCell(dc, cell.X, cell.Y, cell.Width, cell.Height, gauge);
         }
     }
 

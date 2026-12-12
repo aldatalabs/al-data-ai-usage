@@ -55,6 +55,17 @@ public sealed partial class Widget
         foreach (var name in Skins.Names)
             skins.AddRadio(T($"layout.{name}"), name == current, () => SetLayout(name));
 
+        var arrangements = look.AddSubmenu(T("menu.arrange"), Icons.Arrange);
+        foreach (var name in Layout.Arrangements)
+            arrangements.AddRadio(T($"arrange.{name}"), name == layout.Arrange, () => SetOption("arrange", name));
+
+        var lines = look.AddSubmenu(T("menu.lines"), Icons.Lines);
+        var currentLines = cfg.HasValue("lines") ? Json.AsString(cfg["lines"]) : "auto";
+        foreach (var count in LineChoices)
+            lines.AddRadio(count == "auto" ? T("lines.auto") : count, count == currentLines,
+                           () => SetOption("lines", count == "auto" ? JsonValue.Create(count) : JsonValue.Create(int.Parse(count))));
+        look.AddSeparator();
+
         var intervals = root.AddSubmenu(T("menu.interval"), Icons.Interval);
         foreach (var seconds in Intervals)
             intervals.AddRadio(IntervalLabel(seconds), seconds == Interval, () => SetInterval(seconds));
@@ -68,12 +79,6 @@ public sealed partial class Widget
         var currentIcons = cfg.Int("icons", 8);
         foreach (var count in IconChoices)
             icons.AddRadio(count.ToString(), count == currentIcons, () => SetOption("icons", count));
-
-        var lines = look.AddSubmenu(T("menu.lines"), Icons.Lines);
-        var currentLines = cfg.HasValue("lines") ? Json.AsString(cfg["lines"]) : "auto";
-        foreach (var count in LineChoices)
-            lines.AddRadio(count == "auto" ? T("lines.auto") : count, count == currentLines,
-                           () => SetOption("lines", count == "auto" ? JsonValue.Create(count) : JsonValue.Create(int.Parse(count))));
 
         var shuffle = look.AddSubmenu(T("menu.shuffle"), Icons.Shuffle);
         var currentShuffle = cfg.Int("shuffle_minutes", 0);
@@ -257,7 +262,7 @@ public sealed partial class Widget
     {
         cfg[key] = value;
         Config.Save(cfg);
-        if (key is "show_reset" or "show_pace" or "color_mode" or "icons" or "lines")
+        if (key is "show_reset" or "show_pace" or "color_mode" or "icons" or "lines" or "arrange")
             RebuildLayout();
         else if (key == "topmost")
             window.Topmost = Json.Truthy(value);
