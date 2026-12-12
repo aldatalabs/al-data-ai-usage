@@ -7,6 +7,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+### Added
+
+- **The usage report is a dashboard**: the total for the period with a chart by day in the colors
+  of the models, and the change against the period before; tiles, tips, models, projects and
+  subagents; and Your table, a table of your own: rows and columns by month, week, day, project,
+  model, agent or session, sorted by any header. Periods: Today, 7 days, 30 days, This month,
+  Last month, 90 days or any dates, with arrows to the period before and after. Colors: Green,
+  Blue or Warm; light or dark follows Windows. The browser remembers what you pick.
+- **Show, on the report page**: Tokens, Tokens + estimated costs, or Estimated costs, where the
+  whole page is in dollars and goes by them. Dollars are still an estimate by API list prices,
+  not a bill.
+- **Complete days**: Claude Code deletes old logs, so older days in the report are too low rather
+  than empty. The report says under the chart from which day, and compares with the period before
+  only when that period is complete.
+
+### Changed
+
+- **"API cost estimate" is gone from the menu**: what the report shows is picked on the page,
+  under Show. The `report_cost` key still says how the page opens until you pick there.
+- **The usage report covers 90 whole days**, today included; the oldest one is no longer cut at
+  the hour the report was built.
+
+### Fixed
+
+- **Projects in the usage report**: a session that moved into a subfolder or another repository,
+  or worked in a worktree, was split into many projects. A project is now the folder the session
+  was started in, a worktree counts as its repository, and a subagent belongs to the project of
+  its session.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

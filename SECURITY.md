@@ -8,6 +8,7 @@
 | `https://api.anthropic.com/api/oauth/usage` | HTTPS GET | the only network request the widget makes; the token goes in the `Authorization` header |
 | `%USERPROFILE%\.codex\sessions\**\*.jsonl` | read-only | the last rate-limit snapshot written by Codex CLI |
 | `%USERPROFILE%\.claude\projects\*\*.jsonl`, `%USERPROFILE%\.claude\projects\*\*\subagents\**\*.jsonl` | read-only | token counts, models, speed, region and number of web searches of the replies, session titles, project folders and subagent types, only when you build the analytics report |
+| `%USERPROFILE%\.claude\settings.json` | read-only | `cleanupPeriodDays` alone, to say from which day the numbers of the analytics report are complete, only when you build it |
 | `%LOCALAPPDATA%\al-data-ai-usage\` | read/write | `config.json`, `cache.json`, `analytics.html` (the Store app writes the report to its own package folder) |
 | `shell:startup` | write | a shortcut, only when you enable autostart in a build from source; the Store app uses a startup task that Windows owns |
 
@@ -21,10 +22,10 @@ Windows. TLS certificates are verified with the system trust store.
 
 `analytics.html` contains your session titles, project folder names and subagent
 names, an estimate of what the usage would cost and, on Enterprise, the budget of
-your plan. The estimate and the budget are in the file even while "API cost
-estimate" is off and the page does not show them. The file stays on your machine;
-do not share it if any of that is sensitive. Your browser remembers one thing from
-the page: whether the estimate is on.
+your plan. The estimate and the budget are in the file even while the page shows
+tokens only. The file stays on your machine; do not share it if any of that is
+sensitive. Your browser remembers what you pick on the page: what it shows, the
+colors and the layout of Your table.
 
 ## Reporting a vulnerability
 
