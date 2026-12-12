@@ -35,11 +35,13 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
   data folder. Uninstalling the app removes them.
 - The history of the usage report, `history.json` in the same folder, so that the report keeps
   the days Claude Code has deleted from its logs. For each past day: the tokens, the number of
-  messages and the estimated cost by session ID, project folder name, model and subagent type,
-  and whether the day was saved complete. No session titles, prompts, replies, full paths, access
-  token or account. The widget saves it once a day and each time you build the report, and keeps
-  it until you delete the file. Uninstalling the Store app removes it, unless that folder was
-  already there from a build from source: then it stays until you delete it. With
+  messages, the time of the last reply and the estimated cost by session ID, project folder name,
+  model and subagent type, and whether the day was saved complete. No session titles, prompts,
+  replies, full paths, access token or account. The widget saves it once a day and each time you
+  build the report, and keeps it until you delete the file. A history file the widget cannot read
+  is renamed `history.bad.json` and kept the same way. Uninstalling the Store app removes it,
+  unless that folder was already there from a build from source: then it stays until you delete
+  it. With
   `report_history` set to `false` nothing is added to it; the report still shows what was saved
   before.
 - Your browser remembers what you pick on the report page yourself: what it shows (tokens,

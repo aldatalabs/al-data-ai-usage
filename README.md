@@ -383,11 +383,11 @@ The widget keeps the days itself: once a day, and each time you build the report
 daily totals of the report into `history.json` beside its settings, without session titles,
 prompts or replies. A day saved while all of its logs were still there stays complete in the
 report after Claude Code deletes them. The first save takes everything the logs still have, and
-marks the days older than the last 30 as possibly too low. After the widget has been off for a
-while, the next save fills in every day it missed; only the days older than `cleanupPeriodDays`
-(30 at most) by then stay possibly too low, and the note under the chart names them.
-`report_history: false` stops the saving, and the report still shows what was saved before; to
-forget it, delete `history.json`.
+marks the days older than the last `cleanupPeriodDays` (30 at most) as possibly too low. After
+the widget has been off for a while, the next save fills in every day it missed; only the days
+older than `cleanupPeriodDays` (30 at most) by then stay possibly too low, and the note under the
+chart names them. `report_history: false` stops the saving, and the report still shows what was
+saved before; to forget it, delete `history.json`, and `history.bad.json` if there is one.
 
 ### Estimated costs
 

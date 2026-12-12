@@ -15,6 +15,7 @@ namespace AlData.AiUsage.Core;
 /// read is moved aside and a new one begins; one of a newer version is read for what is understood and never written.</summary>
 public static class History
 {
+    /// <summary>Row and Keep drop the fields they do not know: a new field, even an optional one, needs a new version.</summary>
     const int Version = 1;
     static readonly object Gate = new();
 
@@ -26,11 +27,12 @@ public static class History
         public long Sum => Total(Rows);
     }
 
-    /// <summary>Found: a file was there and understood; without one the next save reads logs of any age.</summary>
+    /// <summary>Found: a file was there and understood; without one the next save reads logs of any age.
+    /// ReadOnly: never written: a newer version's file, or one that cannot be read or moved aside now.</summary>
     internal sealed class Store
     {
         public readonly SortedDictionary<string, Day> Days = new(StringComparer.Ordinal);
-        public bool Found, Newer;
+        public bool Found, ReadOnly;
     }
 
     /// <summary>The background save, once a day: reads only the logs changed from the day after the last saved one
@@ -42,7 +44,7 @@ public static class History
         lock (Gate)
         {
             var store = Load(repair: true);
-            if (store.Newer || !Directory.Exists(Report.Logs))
+            if (store.ReadOnly || !Directory.Exists(Report.Logs))
                 return;
             from = store.Found && store.Days.Count > 0 ? Parse(store.Days.Keys.Last()).AddDays(1) : null;
         }
@@ -64,7 +66,7 @@ public static class History
         lock (Gate)
         {
             var store = Load(repair: true);
-            if (!store.Newer && Directory.Exists(Report.Logs))
+            if (!store.ReadOnly && Directory.Exists(Report.Logs))
                 Keep(store, rows, from);
             return store;
         }
@@ -72,7 +74,9 @@ public static class History
 
     /// <summary>Days from <see cref="Report.Since"/> to yesterday are complete, also those without activity: the
     /// page then knows that their zero is real. An older day can be too low and is saved only with activity; it
-    /// replaces a saved one only when that is incomplete too and smaller. A complete day stays.</summary>
+    /// replaces a saved one only when that is incomplete too and smaller. A complete day stays. A saved day gives way
+    /// to a reading from since on only when that has no fewer tokens: when cleanupPeriodDays goes up, or
+    /// settings.json is being rewritten, since moves back over days whose logs are already deleted.</summary>
     static void Keep(Store store, JsonArray rows, DateTime? from)
     {
         var since = Report.Since();
@@ -81,7 +85,11 @@ public static class History
             if (node is JsonObject row && Json.AsString(row["d"]) is { } day)
                 (read.TryGetValue(day, out var list) ? list : read[day] = []).Add((JsonObject)row.DeepClone());
         for (var day = from > since ? from.Value : since; day < DateTime.Today; day = day.AddDays(1))
-            store.Days[Text(day)] = new Day(true, read.GetValueOrDefault(Text(day)) ?? []);
+        {
+            var list = read.GetValueOrDefault(Text(day)) ?? [];
+            if (!store.Days.TryGetValue(Text(day), out var saved) || saved.Sum <= Total(list))
+                store.Days[Text(day)] = new Day(true, list);
+        }
         foreach (var (day, list) in read)
             if (string.CompareOrdinal(day, Text(since)) < 0
                 && (!store.Days.TryGetValue(day, out var saved) || !saved.Complete && Total(list) > saved.Sum))
@@ -121,11 +129,12 @@ public static class History
         catch (Exception)
         {
             // there, but not readable now: neither shown nor overwritten this time
-            store.Found = store.Newer = true;
+            store.ReadOnly = true;
             return store;
         }
+        // the version first: a newer one may have any shape, and is never moved aside
         if (Json.Parse(text) is not JsonObject root || Json.AsInt(root["version"]) is not { } version || version < 1
-            || root["days"] is not JsonObject days)
+            || version <= Version && root["days"] is not JsonObject)
         {
             if (repair)
             {
@@ -135,17 +144,21 @@ public static class History
                 }
                 catch (Exception)
                 {
-                    store.Found = store.Newer = true;   // still in the way: leave it alone
+                    store.ReadOnly = true;   // still in the way: leave it alone
                 }
             }
             return store;
         }
         store.Found = true;
-        store.Newer = version > Version;
+        store.ReadOnly = version > Version;
+        if (root["days"] is not JsonObject days)
+            return store;
+        var today = Text(DateTime.Today);
         foreach (var (day, node) in days)
         {
+            // a day from today on was saved while the clock ran ahead: it is not over yet
             if (!DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-                || node is not JsonObject entry || entry["rows"] is not JsonArray list)
+                || string.CompareOrdinal(day, today) >= 0 || node is not JsonObject entry || entry["rows"] is not JsonArray list)
                 continue;
             store.Days[day] = new Day(Json.Truthy(entry["complete"]), list.Select(row => Row(day, row)).OfType<JsonObject>().ToList());
         }

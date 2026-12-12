@@ -118,6 +118,8 @@ public static partial class Report
     public static (JsonArray Rows, JsonObject Titles, JsonObject Prices) Collect(DateTime? from)
     {
         var seen = new Dictionary<(string?, string?), (Cell Cell, long[] Tokens, double[]? Dollars)>();
+        // a reply begun before the cutoff belongs to that earlier day, also with the lines it streams after it
+        var dropped = new HashSet<(string?, string?)>();
         var titles = new Dictionary<string, (int Rank, string Text)>();
         var cells = new SortedDictionary<(string Day, string Session, string Agent, string Project, string Model), Cell>(new KeyOrder());
         var cutoff = from is { } first ? new DateTimeOffset(first.Date).ToUnixTimeSeconds() : long.MinValue;
@@ -160,12 +162,17 @@ public static partial class Report
                     seen[key] = (known.Cell, tokens, final);
                     continue;
                 }
-                if (!DateTimeOffset.TryParse(Json.AsString(row["timestamp"]), CultureInfo.InvariantCulture,
-                                             DateTimeStyles.AssumeLocal, out var when))
+                if (dropped.Contains(key)
+                    || !DateTimeOffset.TryParse(Json.AsString(row["timestamp"]), CultureInfo.InvariantCulture,
+                                                DateTimeStyles.AssumeLocal, out var when))
                     continue;
                 var stamp = when.ToUnixTimeSeconds();
                 if (stamp < cutoff)
+                {
+                    if (key != (null, null))
+                        dropped.Add(key);
                     continue;
+                }
                 var session = Json.AsString(row["sessionId"]) is { Length: > 0 } id ? id : owner;
                 var model = Json.AsString(message["model"]) is { Length: > 0 } name ? name : "?";
                 var day = when.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
