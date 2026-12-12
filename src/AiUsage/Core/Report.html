@@ -185,6 +185,8 @@ function bars(el, groups, top, label = g=>esc(g.k), color){
 let chartAt = null;
 const nice = max => { const p = 10**Math.floor(Math.log10(max/4)); return [1,2,2.5,5,10].map(k=>k*p).find(k=>k*4>=max); };
 const WEEKLY = 92;
+// such a period that crosses a new year: every date the page writes names its year
+const yearly = () => { const [f,t] = range(); return gapDays(f,t)+1>WEEKLY && f.slice(0,4)!==t.slice(0,4); };
 function chart(rows){
   const [f,t] = range(), box = $('chart'), wk = gapDays(f,t)+1>WEEKLY;
   chartAt = null; $('tip').hidden = true;
@@ -235,10 +237,12 @@ function tips(sessions, all){
   if(input>1e6 && hit<.8) out.push([p(hit),'cache hit rate','Healthy is 85% or more. Long breaks make the cache expire: keep going in one session.']);
   const opus = Object.entries(all.models).filter(([m])=>/opus/i.test(m)).reduce((a,[,v])=>a+v,0);
   if(total && opus/total>.7) out.push([p(opus/total),'of tokens went to Opus','Routine edits and searches run fine on Sonnet. Switch with <code>/model</code>, keep Opus for design and hard bugs.']);
+  // a session with no title is told apart as in Sessions: its project and id
+  const who = s => `“${esc(name(s.k))}”`+(own(TITLES,s.k)&&TITLES[s.k] ? '' : ` (${esc(s.p)} · ${esc(s.k.slice(0,8))})`);
   const b = sessions.slice().sort((a,b)=>tot(b)-tot(a))[0];
-  if(b && sessions.length>1 && tot(b)/total>.4) out.push([p(tot(b)/total),'went to one session',`“${esc(name(b.k))}”. Use <code>/clear</code> between unrelated tasks.`]);
+  if(b && sessions.length>1 && tot(b)/total>.4) out.push([p(tot(b)/total),'went to one session',`${who(b)}. Use <code>/clear</code> between unrelated tasks.`]);
   const h = sessions.filter(s=>s.n>=30 && s.crn/s.n>150000).sort((a,b)=>b.crn/b.n-a.crn/a.n)[0];
-  if(h) out.push([fmt(h.crn/h.n).replace(/\.\d/,''),'tokens re-read on every message',`“${esc(name(h.k))}” has grown heavy. Run <code>/compact</code> there.`]);
+  if(h) out.push([fmt(h.crn/h.n).replace(/\.\d/,''),'tokens re-read on every message',`${who(h)} has grown heavy. Run <code>/compact</code> there.`]);
   if(total>1e6 && all.out/total<.002) out.push([(all.out/total*100).toFixed(2)+'%','is output, the rest is context','Shorter sessions and a leaner <code>CLAUDE.md</code> save the most.']);
   return out.length ? out.map(([v,t,d])=>`<div class="tipc"><b>${v}</b><div><strong>${t}</strong><p class="dim">${d}</p></div></div>`).join('') : '<p>Nothing stands out. Usage in this period looks healthy.</p>';
 }
@@ -247,7 +251,7 @@ function tips(sessions, all){
 const monday = d => { const x = new Date(d+'T00:00:00'); x.setDate(x.getDate()-(x.getDay()+6)%7); return iso(x); };
 const DIMS = {month:['Month',r=>r.d.slice(0,7)],week:['Week',r=>monday(r.d)],day:['Day',r=>r.d],project:['Project',r=>r.p],model:['Model',r=>r.m],agent:['Agent',r=>r.a||'Main session'],session:['Session',r=>r.s]};
 const SHOW = {all:['Everything',tot,usd],out:['Output',g=>g.out,g=>g.c?g.c[0]:0],cr:['Cache reads',g=>g.cr,g=>g.c?g.c[1]:0]}, TIME = ['month','week','day'];
-const said = (dim,k) => dim==='session' ? name(k) : dim==='month' ? MONTHS[+k.slice(5)-1]+' '+k.slice(0,4) : dim==='week' ? short(k)+' – '+short(plus(k,6)) : dim==='day' ? short(k) : dim==='model' ? bare(k) : k;
+const said = (dim,k) => dim==='session' ? name(k) : dim==='month' ? MONTHS[+k.slice(5)-1]+' '+k.slice(0,4) : dim==='week' ? (yearly() ? named(k,plus(k,6)) : short(k)+' – '+short(plus(k,6))) : dim==='day' ? (yearly() ? named(k,k) : short(k)) : dim==='model' ? bare(k) : k;
 const OTHER = '\u0001', SUM = '\u0002';
 function pivot(rows){
   const R = DIMS[pv.row][1], C = pv.col ? DIMS[pv.col][1] : ()=>'', [,tk,dol] = SHOW[pv.val], num = tok() ? tk : dol, all = group(rows, ()=>'all')[0];
@@ -288,7 +292,7 @@ function render(){
   const ok = r => (!state.project||r.p===state.project)&&(state.activity==='all'||(state.activity==='active')===live.has(r.s));
   const rows = DATA.filter(r=>r.d>=f&&r.d<=t&&ok(r)), shown = state.session ? rows.filter(r=>r.s===state.session) : rows, sessions = group(rows, r=>r.s);
   const all = group(shown, ()=>'all')[0] || {in:0,out:0,cw5m:0,cw1h:0,cr:0,n:0,models:{}}, c = all.c, active = new Set(shown.map(r=>r.d)).size;
-  const long = gapDays(f,t)+1>WEEKLY && f.slice(0,4)!==t.slice(0,4), span = f===t ? short(f) : long ? named(f,t) : short(f)+' – '+short(t);
+  const long = yearly(), span = f===t ? short(f) : long ? named(f,t) : short(f)+' – '+short(t);
   $('span').textContent = months()===1 ? MONTHS[parts(f)[1]-1]+' '+parts(f)[0] : long ? short(f)+', '+f.slice(0,4)+' – '+short(t) : span; $('prev').disabled = f<=(days[0]||lastDay); $('next').disabled = t>=lastDay; $('from').value = f; $('to').value = t;
   $('sub').textContent = ['Claude Code on this PC', long ? span : span+', '+parts(t)[0], state.project, state.session&&'“'+name(state.session)+'”'].filter(Boolean).join(' · ');
   const on = (id,k,v) => document.querySelectorAll(`#${id} button`).forEach(b=>b.classList.toggle('on', b.dataset[k]===v));
@@ -298,7 +302,7 @@ function render(){
   const [pf,pt] = before(), was = !gaps(pf,pt).length && !state.session ? group(DATA.filter(r=>r.d>=pf&&r.d<=pt&&ok(r)), ()=>'all')[0] : null, ch = was && size(was) ? size(all)/size(was)-1 : null;
   const budget = money_on() && COST.budget ? `<div class="second" title="Claude's own figure for the whole account, as of the last refresh of the widget. The filters do not change it."><b>${esc(COST.budget)}</b><span class="dim">included budget${COST.updated?', updated '+when(COST.updated):''}</span></div>` : '';
   $('hero').innerHTML = (tok()?`<div><b>${fmt(tot(all))}</b><span class="dim">tokens</span></div>`:'')+(money_on()?`<div class="${tok()?'second':''}"><b>${esc(cost(all))}</b><span class="dim">estimated cost</span></div>`:'')+budget
-    +(ch===null?'':`<div class="delta"><strong>${ch>=0?'▲':'▼'} ${ch>=3?(ch+1).toFixed(1)+'x':Math.abs(ch*100).toFixed(0)+'%'}</strong><br><span class="dim small">vs ${pf===pt?short(pf):short(pf)+' – '+short(pt)}</span></div>`);
+    +(ch===null?'':`<div class="delta"><strong>${ch>=0?'▲':'▼'} ${ch>=3?(ch+1).toFixed(1)+'x':Math.abs(ch*100).toFixed(0)+'%'}</strong><br><span class="dim small">vs ${long?named(pf,pt):pf===pt?short(pf):short(pf)+' – '+short(pt)}</span></div>`);
   chart(shown);
   $('early').textContent = early(f,t,long);
   const m = v => c ? money(v) : '–', many = (n,one) => n+' '+one+(n===1?'':'s');
@@ -332,7 +336,7 @@ function render(){
   const list = sessions.sort((a,b)=>{ const x=val[key](a), y=val[key](b); return (x<y?-1:x>y?1:0)*(state.desc?-1:1); }), cut = state.all ? list : list.slice(0,8);
   const head = [['title','Title'],['date','Last active'],['msgs','Messages'],...(tok()?[['out','Output'],['size','Tokens']]:[]),...(money_on()?[[tok()?'cost':'size','Cost']]:[])];
   $('sessions').innerHTML = !list.length ? '<tr><td class="dim">No data</td></tr>' : `<tr>${head.map(([k,l])=>`<th data-k="${k}">${l}${key===k?(state.desc?' ▾':' ▴'):''}</th>`).join('')}</tr>`
-    +cut.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td title="${esc(name(s.k))}">${live.has(s.k)?'<span class="live" title="Active now"></span>':''}${esc(name(s.k))}<small>${esc(s.p)} · ${esc(s.k.slice(0,8))}</small></td><td>${short(s.last)}</td><td>${s.n}</td>${tok()?`<td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td>`:''}${money_on()?`<td>${esc(cost(s))}</td>`:''}</tr>`).join('');
+    +cut.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td title="${esc(name(s.k))}">${live.has(s.k)?'<span class="live" title="Active now"></span>':''}${esc(name(s.k))}<small>${esc(s.p)} · ${esc(s.k.slice(0,8))}</small></td><td>${long?named(s.last,s.last):short(s.last)}</td><td>${s.n}</td>${tok()?`<td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td>`:''}${money_on()?`<td>${esc(cost(s))}</td>`:''}</tr>`).join('');
   $('all').hidden = list.length<=8; $('all').textContent = state.all ? 'Show less' : `Show all ${list.length}`; $('all').onclick = ()=>{ state.all=!state.all; render(); };
   document.querySelectorAll('#sessions th').forEach(th=>th.onclick=()=>{ const k = th.dataset.k; state.desc = key===k ? !state.desc : true; state.sort=k; render(); });
   document.querySelectorAll('tr.s').forEach(tr=>tr.onclick=()=>{ state.session = state.session===tr.dataset.s?'':tr.dataset.s; render(); scrollTo({top:0}); });
