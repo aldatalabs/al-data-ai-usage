@@ -168,9 +168,11 @@ const bar = (label, title, v, peak, color, tokens, dollars) => `<div class="r" t
   +(tok()&&tokens!=null?`<span class="v">${tokens}</span>`:'<span></span>')+(money_on()?`<span class="u">${esc(dollars)}</span>`:'<span></span>')
   +`<span class="b"><i style="width:${Math.max(1,v/(peak||1)*100).toFixed(1)}%${color?`;background:${color}`:''}"></i></span></div>`;
 function bars(el, groups, top, label = g=>esc(g.k), color){
-  const rows = groups.sort((a,b)=>size(b)-size(a)), cut = rows.slice(0,top), peak = Math.max(...cut.map(size));
+  const rows = groups.sort((a,b)=>size(b)-size(a)), cut = rows.slice(0,top), rest = rows.slice(top), peak = Math.max(...cut.map(size));
+  // dollars of the rest with no price at all: a dash, not $0.00
+  const more = !tok() && !rest.some(g=>g.c) ? '–' : big(rest.reduce((n,g)=>n+size(g),0));
   $(el).innerHTML = cut.map(g=>bar(label(g), g.k, size(g), peak, color&&color(g.k), fmt(tot(g)), cost(g))).join('')
-    +(rows.length>top?`<p class="dim small" style="padding-top:6px">and ${rows.length-top} more: ${esc(big(rows.slice(top).reduce((n,g)=>n+size(g),0)))}</p>`:'') || '<p class="dim">No data</p>';
+    +(rest.length?`<p class="dim small" style="padding-top:6px">and ${rest.length} more: ${esc(more)}</p>`:'') || '<p class="dim">No data</p>';
 }
 
 // --- the chart: a column a day, a block a model
@@ -304,12 +306,12 @@ function render(){
   const val = {size, cost:s=>s.c?usd(s):-1, out:s=>s.out, msgs:s=>s.n, date:s=>s.t, title:s=>name(s.k).toLowerCase()}, key = (state.sort==='cost'&&!money_on())||(state.sort==='out'&&!tok()) ? 'size' : state.sort;
   const list = sessions.sort((a,b)=>{ const x=val[key](a), y=val[key](b); return (x<y?-1:x>y?1:0)*(state.desc?-1:1); }), cut = state.all ? list : list.slice(0,8);
   const head = [['title','Title'],['date','Last active'],['msgs','Messages'],...(tok()?[['out','Output'],['size','Tokens']]:[]),...(money_on()?[[tok()?'cost':'size','Cost']]:[])];
-  $('sessions').innerHTML = `<tr>${head.map(([k,l])=>`<th data-k="${k}">${l}${key===k?(state.desc?' ▾':' ▴'):''}</th>`).join('')}</tr>`
+  $('sessions').innerHTML = !list.length ? '<tr><td class="dim">No data</td></tr>' : `<tr>${head.map(([k,l])=>`<th data-k="${k}">${l}${key===k?(state.desc?' ▾':' ▴'):''}</th>`).join('')}</tr>`
     +cut.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td title="${esc(name(s.k))}">${live.has(s.k)?'<span class="live" title="Active now"></span>':''}${esc(name(s.k))}<small>${esc(s.p)} · ${esc(s.k.slice(0,8))}</small></td><td>${short(s.last)}</td><td>${s.n}</td>${tok()?`<td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td>`:''}${money_on()?`<td>${esc(cost(s))}</td>`:''}</tr>`).join('');
   $('all').hidden = list.length<=8; $('all').textContent = state.all ? 'Show less' : `Show all ${list.length}`; $('all').onclick = ()=>{ state.all=!state.all; render(); };
   document.querySelectorAll('#sessions th').forEach(th=>th.onclick=()=>{ const k = th.dataset.k; state.desc = key===k ? !state.desc : true; state.sort=k; render(); });
   document.querySelectorAll('tr.s').forEach(tr=>tr.onclick=()=>{ state.session = state.session===tr.dataset.s?'':tr.dataset.s; render(); scrollTo({top:0}); });
-  $('sel').innerHTML = state.session ? '<button class="link" id="clr" style="padding:0">Show all again</button>' : 'Click a row to see only that one'; if(state.session) $('clr').onclick = ()=>{ state.session=''; render(); };
+  $('sel').innerHTML = state.session ? '<button class="link" id="clr" style="padding:0">Show all again</button>' : list.length ? 'Click a row to see only that one' : ''; if(state.session) $('clr').onclick = ()=>{ state.session=''; render(); };
   $('foot').textContent = 'From the local logs of Claude Code, subagents included. Dates are local time.'+(money_on()?` Costs are an estimate by API list prices of ${short(COST.asOf)}, ${COST.asOf.slice(0,4)}, not a bill.`:'');
 }
 
