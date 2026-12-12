@@ -7,6 +7,8 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 - The credential file that Claude Code keeps in your user profile, to obtain the access token
   it already holds.
 - The session logs that Codex CLI keeps in your user profile, for the last rate-limit snapshot.
+- The Antigravity CLI's quota, only when you turn the Gemini source on, by running its local
+  `agy usage --json` command and reading the numbers it prints.
 - Your local Claude Code and Codex session logs, only when you build the usage report.
 - For the same report, how many days Claude Code keeps its logs (`cleanupPeriodDays`), from the
   settings file of Claude Code in your user profile. Only that number is used; nothing else from
@@ -16,6 +18,9 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - The Claude access token is sent to Anthropic's usage endpoint over HTTPS, in the same way
   Claude Code itself uses it. That is the only network request the widget makes on its own.
+- When the Gemini source is on, the widget runs the local `agy` command, which contacts Google
+  on your behalf with its own sign-in. The widget does not make that call itself and never reads
+  the Antigravity sign-in; it only reads the quota `agy` prints.
 - In the Store app, Check for updates asks the Microsoft Store whether a newer version exists,
   when you click it.
 - The app sends nothing to the author or to any other party. There is no telemetry, no

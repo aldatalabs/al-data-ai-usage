@@ -36,6 +36,7 @@ public static class ProviderRegistry
     {
         new ClaudeUsage(),
         new CodexUsage(),
+        new GeminiUsage(),
     }.ToDictionary(p => p.Name);
 
     public static IEnumerable<string> Names => Known.Keys.Order(StringComparer.Ordinal);
