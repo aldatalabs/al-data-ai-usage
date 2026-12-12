@@ -14,7 +14,6 @@
   "menu.autostart": "Met Windows starten",
   "menu.analytics": "Uitgavenanalyse tonen",
   "menu.report": "Gebruiksanalyse maken",
-  "menu.report_cost": "Schatting tegen API-prijzen",
   "menu.exit": "Afsluiten",
   "interval.minutes": "{n} min",
   "interval.hour": "1 uur",

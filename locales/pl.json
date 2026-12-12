@@ -14,7 +14,6 @@
   "menu.autostart": "Uruchamiaj z Windows",
   "menu.analytics": "Pokaż analizę wydatków",
   "menu.report": "Zbuduj analizę użycia",
-  "menu.report_cost": "Szacunek według cen API",
   "menu.exit": "Zakończ",
   "interval.minutes": "{n} min",
   "interval.hour": "1 godzina",
