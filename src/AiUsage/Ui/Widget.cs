@@ -260,9 +260,9 @@ public sealed partial class Widget
             {
                 System.Diagnostics.Trace.WriteLine(e);
             }
-            // the logs read leave tens of megabytes of garbage, which an idle widget would hold for hours
-            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect();
+            // the logs read leave tens of megabytes of garbage, which an idle widget would hold for hours; a plain
+            // collection frees it but keeps the regions committed, an aggressive one gives them back to Windows
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         });
     }
 

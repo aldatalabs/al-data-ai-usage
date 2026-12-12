@@ -153,12 +153,10 @@ public static class History
         store.ReadOnly = version > Version;
         if (root["days"] is not JsonObject days)
             return store;
-        var today = Text(DateTime.Today);
         foreach (var (day, node) in days)
         {
-            // a day from today on was saved while the clock ran ahead: it is not over yet
             if (!DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-                || string.CompareOrdinal(day, today) >= 0 || node is not JsonObject entry || entry["rows"] is not JsonArray list)
+                || node is not JsonObject entry || entry["rows"] is not JsonArray list)
                 continue;
             store.Days[day] = new Day(Json.Truthy(entry["complete"]), list.Select(row => Row(day, row)).OfType<JsonObject>().ToList());
         }
