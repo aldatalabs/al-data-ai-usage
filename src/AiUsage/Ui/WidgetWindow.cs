@@ -73,6 +73,7 @@ internal sealed class WidgetWindow : Window
         style = (style | Native.WsExToolWindow) & ~Native.WsExAppWindow;
         Native.SetWindowLongPtr(Handle, Native.GwlExStyle, new IntPtr(style));
         HwndSource.FromHwnd(Handle).AddHook(ArrangeHook);
+        LostMouseCapture += (_, _) => pressing = false;   // the menu took the mouse
         MouseLeftButtonDown += OnLeftDown;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnLeftUp;
@@ -130,8 +131,6 @@ internal sealed class WidgetWindow : Window
     /// the message, in DIPs. A right click opens the menu, which ends the mode.</summary>
     IntPtr ArrangeHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == Native.WmCaptureChanged && lParam != Handle)
-            pressing = false;   // the menu took the mouse
         if (!Arranging())
             return IntPtr.Zero;
         var at = new Point(unchecked((short)lParam.ToInt64()) / PixelsPerDip, unchecked((short)(lParam.ToInt64() >> 16)) / PixelsPerDip);
@@ -139,7 +138,7 @@ internal sealed class WidgetWindow : Window
         {
             case Native.WmLButtonDown or Native.WmLButtonDblClk:
                 pressing = true;
-                Native.SetCapture(Handle);
+                CaptureMouse();
                 ArrangePress?.Invoke(at);
                 handled = true;
                 break;
@@ -165,7 +164,7 @@ internal sealed class WidgetWindow : Window
         if (!pressing)
             return;
         pressing = false;
-        Native.ReleaseCapture();
+        ReleaseMouseCapture();
     }
 
     void OnLeftDown(object sender, MouseButtonEventArgs e)

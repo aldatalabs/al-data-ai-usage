@@ -196,7 +196,8 @@ Dashed frames show what can be taken; Esc, a click elsewhere or the menu ends
 it. The order is saved as lists of keys: `providers.<id>.order` for the gauges
 of a source, `source_order` for the sources. What a list does not name follows
 in the usual order, so a new gauge goes to the end of its source. The tooltip
-and the tray icon use the same order. "Reset order" empties the lists.
+and the tray icon's tooltip use the same order. "Reset order" empties the
+lists.
 
 ## Lines
 

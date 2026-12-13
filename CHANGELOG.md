@@ -25,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
   columns lined up; or One line, everything in a single row. Lines still sets how many lines each source takes;
   in Table and One line its "Auto" is one.
 - **Arrange gauges…**, under Arrangement: drag the gauges into the order you like within their
-  source, and the sources by their names. The tooltip and the tray icon follow the same order, and
+  source, and the sources by their names. The tooltip and the tray icon's tooltip follow the same order, and
   it stays after a restart or a change of account. Reset order brings back the usual one.
 - **Show, on the report page**: Tokens, Tokens + estimated costs, or Estimated costs, where the
   whole page is in dollars and goes by them. Dollars are still an estimate by API list prices,

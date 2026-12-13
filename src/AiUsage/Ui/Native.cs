@@ -60,14 +60,7 @@ internal static partial class Native
     public static partial uint GetDpiForWindow(IntPtr hwnd);
 
     public const int WmMouseMove = 0x0200, WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203,
-                     WmRButtonUp = 0x0205, WmCaptureChanged = 0x0215;
-
-    [LibraryImport("user32.dll")]
-    public static partial IntPtr SetCapture(IntPtr hwnd);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool ReleaseCapture();
+                     WmRButtonUp = 0x0205;
 
     /// <summary>The whole window at one opacity, as Tk's -alpha does.</summary>
     [LibraryImport("user32.dll")]
