@@ -15,7 +15,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
   Sources menu; the widget runs the local `agy usage --json` and shows each limit window as a gauge
   (`Gemini 7d`). It needs `agy` installed and signed in; `agy` makes the Google call, the widget does
   not.
-
 - **The usage report is a dashboard**: the total for the period with a chart by day in the colors
   of the models, and the change against the period before; tiles, tips, models, projects and
   subagents; and Your table, a table of your own: rows and columns by month, week, day, project,
