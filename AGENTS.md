@@ -53,7 +53,7 @@ everything the user can pick lives in JSON at the repo root (`locales/`, `palett
 
 | Folder | Purpose |
 |---|---|
-| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `History`, `Prices`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
+| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `History`, `Prices`, `Order`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
 | `src/AiUsage/Providers/` | `IProvider`, `ClaudeUsage`, `CodexUsage`, `GeminiUsage`; `ProviderRegistry` lists the built-in ones. |
 | `src/AiUsage/Ui/` | `WidgetWindow` (the borderless window), `Widget` (state, refresh, menu), `Menu`, `Tray`, `Toast`, `Tooltip`, `Startup`, `Updates`, `Native`, `TkText`, `TkDraw`, `Icons`. |
 | `src/AiUsage/Ui/Layouts/` | The skins. `Skins.Make` maps a config name to one; unknown names fall back to Rows. |
@@ -97,8 +97,8 @@ updates, which asks the Store (`Ui/Updates.cs`). Guide: `development_guides/stor
 - **A new UI string goes into all ten `locales/*.json`.** A missing key falls back to English, so
   nothing breaks, but a reader of any other language sees English in the middle of their menu.
 - **Config keys are append-only.** A new key gets a default in `config.default.json` and a loose
-  getter (`Num`, `Int`, `Str`, `Flag` in `Core/Config.cs`) at the use site. Renaming or removing
-  a key is a major version.
+  getter (`Num`, `Int`, `Str`, `Strings`, `Flag` in `Core/Config.cs`) at the use site. Renaming or
+  removing a key is a major version.
 - **The core knows nothing about specific sources.** Anything Claude- or Codex-specific belongs
   in its provider; `Core/` sees only `Gauge`s.
 - **Icons are Segoe Fluent Icons code points** in `Ui/Icons.cs`. On a machine without that font

@@ -52,6 +52,7 @@ task, and the menu item opens Settings > Apps > Startup to switch it.
 | Double-click | refresh now |
 | Right-click | menu: sources, appearance (skin, arrangement, lines, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
 | Click the tray icon | hide/show the widget |
+| Drag after "Arrange gauges…" | reorder the gauges and the sources; Esc or a click elsewhere ends it |
 
 The widget keeps itself on top: the taskbar is topmost too, and a click on it
 pushes the widget underneath. So every 0.8 s the widget reasserts its place
@@ -189,6 +190,15 @@ One line is wide: with Rows and the reset timer, two sources take about
 no names: Side by side is Stacked, Table and One line put every gauge in one
 row.
 
+"Arrange gauges…" in the same menu lets you drag the gauges into another order
+within their source and, with several sources, the sources by their names.
+Dashed frames show what can be taken; Esc, a click elsewhere or the menu ends
+it. The order is saved as lists of keys: `providers.<id>.order` for the gauges
+of a source, `source_order` for the sources. What a list does not name follows
+in the usual order, so a new gauge goes to the end of its source. The tooltip
+and the tray icon's tooltip use the same order. "Reset order" empties the
+lists.
+
 ## Lines
 
 Menu "Lines": `Auto`, 1, 2 or 3. How many lines the gauges take — the widget
@@ -245,6 +255,9 @@ The language can also be switched from the menu. Translations are in
 `locales/<code>.json`, one file per language: en, de, es, fr, it, nl, pl,
 pt-BR, tr, uk. A new language = a new file, no code changes; a missing key
 falls back to English.
+
+The order of the sources and gauges (`source_order`, `providers.<id>.order`)
+is set by dragging, see [Arrangement](#arrangement).
 
 ## Data source
 

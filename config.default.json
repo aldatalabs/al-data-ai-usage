@@ -5,6 +5,7 @@
   "icons": 5,
   "lines": "auto",
   "arrange": "stack",
+  "source_order": [],
   "shuffle_minutes": 0,
   "scale": 1.0,
   "refresh_seconds": 600,
@@ -75,9 +76,11 @@
   },
   "providers": {
     "claude_usage": {
+      "order": [],
       "enabled": true
     },
     "codex_usage": {
+      "order": [],
       "enabled": true
     },
     "gemini_usage": {

@@ -81,9 +81,18 @@ public sealed partial class Widget
         window.Locked = () => cfg.Flag("locked", false);
         window.DoubleClicked += RefreshNow;
         window.MenuRequested += PopupMenu;
-        window.MouseEnter += (_, _) => tooltip.Schedule();
+        window.MouseEnter += (_, _) =>
+        {
+            if (!arranging)
+                tooltip.Schedule();
+        };
         window.MouseLeave += (_, _) => tooltip.Leave();
-        window.PreviewMouseLeftButtonDown += (_, _) => tooltip.Hide();
+        window.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (!arranging)
+                tooltip.Hide();
+        };
+        WireArrange();
         window.Moved += (x, y) =>
         {
             cfg["position"] = new JsonObject { ["x"] = x, ["y"] = y };
@@ -149,8 +158,13 @@ public sealed partial class Widget
         return list is JsonArray items ? items.Select(Json.AsString).OfType<string>().ToHashSet() : [];
     }
 
+    /// <summary>Gauges in the order the user dragged them into. The data and the cache keep the order of
+    /// the fetch: without the lists, and after Reset order, that is the order.</summary>
+    List<Gauge> Ordered =>
+        Order.Apply(gauges, cfg.Strings("source_order"), provider => cfg.Obj("providers").Obj(provider).Strings("order"));
+
     /// <summary>Gauges minus the ones hidden via check marks in the sources menu.</summary>
-    List<Gauge> Visible => gauges.Where(g => !HiddenKeys(g.Provider, g.Account).Contains(g.Key)).ToList();
+    List<Gauge> Visible => Ordered.Where(g => !HiddenKeys(g.Provider, g.Account).Contains(g.Key)).ToList();
 
     List<string> Errors => failures.Select(i18n.Error).Concat(localErrors).ToList();
 
@@ -297,13 +311,18 @@ public sealed partial class Widget
     // --- drawing ---------------------------------------------------------
     void Redraw()
     {
-        var shown = Visible;
+        var shown = Dropped(Visible);
         Size size;
         if (shown.Count > 0)
         {
             var current = layout;
+            var mode = ArrangeMode();
             size = current.Size(shown);
-            window.Paint(theme.Bg, dc => current.Draw(dc, shown));
+            window.Paint(theme.Bg, dc =>
+            {
+                current.Mode = mode;
+                current.Draw(dc, shown);
+            });
         }
         else
         {
@@ -404,6 +423,7 @@ public sealed partial class Widget
 
     void ToggleHidden()
     {
+        EndArrange();
         hidden = !hidden;
         tooltip.Hide();
         if (hidden)

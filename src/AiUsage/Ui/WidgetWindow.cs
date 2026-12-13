@@ -28,6 +28,14 @@ internal sealed class WidgetWindow : Window
     /// <summary>A drag finished; the argument is the new top-left corner.</summary>
     public event Action<int, int>? Moved;
     public Func<bool> Locked { get; set; } = () => false;
+    /// <summary>The arrange mode: the left button arranges instead of moving the window, a double click
+    /// does not refresh. Press, move and release come with the position from the message, in DIPs.</summary>
+    public Func<bool> Arranging { get; set; } = () => false;
+    public event Action<Point>? ArrangePress, ArrangeMove, ArrangeRelease;
+    /// <summary>Esc in the arrange mode.</summary>
+    public event Action? Escaped;
+    /// <summary>The left button is down in the arrange mode, and the window holds the mouse for it.</summary>
+    bool pressing;
 
     public IntPtr Handle { get; }
 
@@ -64,6 +72,8 @@ internal sealed class WidgetWindow : Window
         var style = Native.GetWindowLongPtr(Handle, Native.GwlExStyle).ToInt64();
         style = (style | Native.WsExToolWindow) & ~Native.WsExAppWindow;
         Native.SetWindowLongPtr(Handle, Native.GwlExStyle, new IntPtr(style));
+        HwndSource.FromHwnd(Handle).AddHook(ArrangeHook);
+        LostMouseCapture += (_, _) => pressing = false;   // the menu took the mouse
         MouseLeftButtonDown += OnLeftDown;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnLeftUp;
@@ -72,6 +82,13 @@ internal sealed class WidgetWindow : Window
             e.Handled = true;
             // After the click is done: a popup opened inside its handler cannot take the mouse.
             Dispatcher.BeginInvoke(() => MenuRequested?.Invoke(), System.Windows.Threading.DispatcherPriority.Input);
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || !Arranging())
+                return;
+            e.Handled = true;
+            Escaped?.Invoke();
         };
     }
 
@@ -108,6 +125,47 @@ internal sealed class WidgetWindow : Window
     public void KeepOnTop() =>
         Native.SetWindowPos(Handle, Native.HwndTopmost, 0, 0, 0, 0,
                             Native.SwpNoMove | Native.SwpNoSize | Native.SwpNoActivate);
+
+    /// <summary>The arrange mode takes the left button before WPF sees it: WPF drops a message when the
+    /// cursor is not over the window, and QA drives the widget with posted ones. The position comes from
+    /// the message, in DIPs. A right click opens the menu, which ends the mode.</summary>
+    IntPtr ArrangeHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (!Arranging())
+            return IntPtr.Zero;
+        var at = new Point(unchecked((short)lParam.ToInt64()) / PixelsPerDip, unchecked((short)(lParam.ToInt64() >> 16)) / PixelsPerDip);
+        switch (msg)
+        {
+            case Native.WmLButtonDown or Native.WmLButtonDblClk:
+                pressing = true;
+                CaptureMouse();
+                ArrangePress?.Invoke(at);
+                handled = true;
+                break;
+            case Native.WmMouseMove:
+                ArrangeMove?.Invoke(at);
+                break;
+            case Native.WmLButtonUp:
+                LetGo();
+                ArrangeRelease?.Invoke(at);
+                handled = true;
+                break;
+            case Native.WmRButtonUp:
+                Dispatcher.BeginInvoke(() => MenuRequested?.Invoke(), System.Windows.Threading.DispatcherPriority.Input);
+                handled = true;
+                break;
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>The press of the arrange mode is over, or the mode itself: the mouse goes back.</summary>
+    public void LetGo()
+    {
+        if (!pressing)
+            return;
+        pressing = false;
+        ReleaseMouseCapture();
+    }
 
     void OnLeftDown(object sender, MouseButtonEventArgs e)
     {
