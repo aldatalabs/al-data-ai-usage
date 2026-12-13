@@ -30,6 +30,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 - **Complete days**: Claude Code deletes old logs, so older days in the report are too low rather
   than empty. The report says under the chart from which day, and compares with the period before
   only when that period is complete.
+- **Usage history**: the widget saves the daily totals of the usage report on this PC, once a day
+  and each time you build the report, so the days Claude Code deletes from its logs stay in the
+  report, complete. After days with the widget off, the next save fills in every day it missed.
+  The periods, Your table and the chart go back as far as the saved days, with All time among the
+  periods and a chart by week for periods over 92 days. No session titles, prompts or replies are
+  saved. The config key is `report_history`; delete `history.json` to forget.
 
 ### Changed
 

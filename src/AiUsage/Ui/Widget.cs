@@ -21,6 +21,8 @@ public sealed partial class Widget
     const int BottomOverhang = 12;
     static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(30);
     static readonly TimeSpan TopEvery = TimeSpan.FromMilliseconds(800);
+    /// <summary>The history of the usage report is saved this long after the start, not in the rush of it.</summary>
+    const long HistoryAfter = 60_000;
 
     readonly JsonObject cfg;
     I18n i18n;
@@ -38,6 +40,8 @@ public sealed partial class Widget
     Tray? tray;
     bool hidden;
     string? systemSnapshot;
+    readonly long startedAt = Environment.TickCount64;
+    DateTime historyDay;
 
     public Widget()
     {
@@ -236,6 +240,30 @@ public sealed partial class Widget
         FollowSystemTheme();
         if (gauges.Count > 0)
             Redraw();
+        SaveHistory();
+    }
+
+    /// <summary>Once a calendar day the days the logs of Claude Code still hold in full go into the history of the
+    /// usage report, off the UI thread. report_history is read here, on it.</summary>
+    void SaveHistory()
+    {
+        if (historyDay == DateTime.Today || Environment.TickCount64 - startedAt < HistoryAfter || !cfg.Flag("report_history", true))
+            return;
+        historyDay = DateTime.Today;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                History.Update();
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Trace.WriteLine(e);
+            }
+            // the logs read leave tens of megabytes of garbage, which an idle widget would hold for hours; a plain
+            // collection frees it but keeps the regions committed, an aggressive one gives them back to Windows
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        });
     }
 
     string? SystemSnapshot() =>

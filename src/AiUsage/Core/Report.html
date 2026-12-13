@@ -117,6 +117,12 @@ const when = t => { const d = new Date(t*1000), hm = String(d.getHours()).padSta
 const days = [...new Set(DATA.map(r=>r.d))].sort(), lastDay = days.at(-1) || iso(new Date()), back = n => plus(lastDay,1-n);
 // From this day on the logs are complete. Before it Claude Code may have deleted some, and a day is too low rather than empty.
 const KEPT = LOGS.since;
+// Days before it are complete too when the widget saved them in time: LOGS.complete, [from, to] ranges of its history.
+const SAVED = LOGS.complete || [], whole = d => d>=KEPT || SAVED.some(([a,b])=>d>=a&&d<=b), FIRST = [KEPT,...SAVED.map(([a])=>a)].sort()[0];
+// the days of a period that can be too low, as [from, to] runs
+const gaps = (f,t) => { const out = []; let a = null; for(let d=f; d<=t; d=plus(d,1)){ if(!whole(d)){ a = a||d; } else if(a){ out.push([a,plus(d,-1)]); a = null; } } if(a) out.push([a,t]); return out; };
+// a period longer than the daily chart that crosses a new year names the years
+const named = (a,b) => a===b ? short(a)+', '+a.slice(0,4) : a.slice(0,4)===b.slice(0,4) ? short(a)+' – '+short(b)+', '+b.slice(0,4) : short(a)+', '+a.slice(0,4)+' – '+short(b)+', '+b.slice(0,4);
 const MODES = {tokens:'Tokens', both:'Tokens + estimated costs', cost:'Estimated costs'}, PALS = {green:'Green', blue:'Blue', warm:'Warm'};
 const state = {from:back(30), to:lastDay, unit:'day', preset:'30 days', project:'', session:'', activity:'all', sort:'size', desc:true, show:COST.on?'both':'tokens', pal:'green', more:false, all:false};
 const pv = {row:'month', col:'model', val:'all', sort:''};
@@ -175,16 +181,21 @@ function bars(el, groups, top, label = g=>esc(g.k), color){
     +(rest.length?`<p class="dim small" style="padding-top:6px">and ${rest.length} more: ${esc(more)}</p>`:'') || '<p class="dim">No data</p>';
 }
 
-// --- the chart: a column a day, a block a model
+// --- the chart: a column a day, a block a model; over 92 days a column a week, from Monday as in Your table
 let chartAt = null;
 const nice = max => { const p = 10**Math.floor(Math.log10(max/4)); return [1,2,2.5,5,10].map(k=>k*p).find(k=>k*4>=max); };
+const WEEKLY = 92;
+// a period over WEEKLY days that crosses a new year: every date the page writes names its year
+const yearly = () => { const [f,t] = range(); return gapDays(f,t)+1>WEEKLY && f.slice(0,4)!==t.slice(0,4); };
 function chart(rows){
-  const [f,t] = range(), n = gapDays(f,t)+1, box = $('chart');
+  const [f,t] = range(), box = $('chart'), wk = gapDays(f,t)+1>WEEKLY;
   chartAt = null; $('tip').hidden = true;
-  box.hidden = $('legend').hidden = n<2; if(n<2) return;
-  const W = box.clientWidth||900, H = 210, L = 52, B = 26;
-  const by = new Map(group(rows, r=>r.d+'|'+(TOP.includes(r.m)?r.m:'')).map(g=>[g.k,g])), dd = new Map(group(rows, r=>r.d).map(g=>[g.k,g])), keys = [...TOP,''];
-  const cols = Array.from({length:n}, (_,i)=>{ const d = plus(f,i); return {d, g:dd.get(d), s:keys.map(k=>by.get(d+'|'+k)), sum:dd.has(d)?size(dd.get(d)):0}; });
+  box.hidden = $('legend').hidden = f===t; if(f===t) return;
+  const W = box.clientWidth||900, H = 210, L = 52, B = 26, col = wk ? r=>monday(r.d) : r=>r.d;
+  const by = new Map(group(rows, r=>col(r)+'|'+(TOP.includes(r.m)?r.m:'')).map(g=>[g.k,g])), dd = new Map(group(rows, col).map(g=>[g.k,g])), keys = [...TOP,''];
+  const starts = []; for(let d = wk?monday(f):f; d<=t; d = plus(d, wk?7:1)) starts.push(d);
+  // a week cut by the period shows only its own days: a = first, b = last
+  const cols = starts.map(d=>({d, a:d<f?f:d, b:wk&&plus(d,6)<t?plus(d,6):wk?t:d, g:dd.get(d), s:keys.map(k=>by.get(d+'|'+k)), sum:dd.has(d)?size(dd.get(d)):0})), n = cols.length;
   // an empty period still gets an axis; tokens are whole
   const max = Math.max(...cols.map(c=>c.sum)) || (tok()?4:.04), tick = tok() ? Math.max(1,nice(max)) : nice(max);
   const top = tick*Math.ceil(max/tick-1e-9), slot = (W-L)/n, w = Math.min(24, Math.max(2, slot*.68)), y = v => H-v/top*(H-8), gap = w>6?2:1;
@@ -199,13 +210,17 @@ function chart(rows){
     });
     s += '</g>';
   });
-  const every = Math.max(1, Math.ceil(58/slot)); for(let i=n-1; i>=0; i-=every) s += `<text x="${Math.min(L+slot*(i+.5),W-18)}" y="${H+19}" text-anchor="middle">${short(cols[i].d)}</text>`;
-  box.innerHTML = `<svg height="${H+B}" viewBox="0 0 ${W} ${H+B}" role="img" aria-label="Usage by day, stacked by model">${s}</svg>`;
+  if(!wk){ const every = Math.max(1, Math.ceil(58/slot)); for(let i=n-1; i>=0; i-=every) s += `<text x="${Math.min(L+slot*(i+.5),W-18)}" y="${H+19}" text-anchor="middle">${short(cols[i].d)}</text>`; }
+  // weeks: the month under the week its 1st falls in, every k-th month so that labels keep 44 px apart; January is its year
+  else { const k = [1,2,3,6,12].find(k=>k*slot*365.25/84>=44)||12;
+    cols.forEach((c,i)=>{ const first = c.b.slice(0,8)+'01', m = +first.slice(5,7); if(first<c.a || (m-1)%k) return;
+      s += `<text x="${Math.min(Math.max(L+slot*(i+.5),L+14),W-16)}" y="${H+19}" text-anchor="middle">${m===1?first.slice(0,4):MONTHS[m-1]}</text>`; }); }
+  box.innerHTML = `<svg height="${H+B}" viewBox="0 0 ${W} ${H+B}" role="img" aria-label="Usage by ${wk?'week':'day'}, stacked by model">${s}</svg>`;
   const val = g => [tok()?fmt(tot(g)):'', money_on()?cost(g):''].filter(Boolean).join(' · ');
   const show = (i,cx,cy) => {
     chartAt = i; const c = cols[i], tip = $('tip');
     box.querySelectorAll('g[data-i]').forEach(g=>g.style.opacity = +g.dataset.i===i?1:.45);
-    tip.innerHTML = `<div><strong>${short(c.d)}</strong><b>${c.g?esc(val(c.g)):'no activity'}</b></div>`
+    tip.innerHTML = `<div><strong>${wk?named(c.a,c.b):short(c.d)}</strong><b>${c.g?esc(val(c.g)):'no activity'}</b></div>`
       +keys.map((k,j)=>[k,c.s[j]]).filter(([,g])=>g).reverse().map(([k,g])=>`<div><u style="background:${k?hue(k):'var(--other)'}"></u><span class="dim">${k?esc(bare(k)):'Other'}</span><b>${esc(val(g))}</b></div>`).join('');
     tip.hidden = false; const r = tip.getBoundingClientRect();
     tip.style.left = Math.max(8, cx+16+r.width>innerWidth ? cx-r.width-16 : cx+16)+'px'; tip.style.top = Math.max(8, cy-r.height-12)+'px';
@@ -222,10 +237,12 @@ function tips(sessions, all){
   if(input>1e6 && hit<.8) out.push([p(hit),'cache hit rate','Healthy is 85% or more. Long breaks make the cache expire: keep going in one session.']);
   const opus = Object.entries(all.models).filter(([m])=>/opus/i.test(m)).reduce((a,[,v])=>a+v,0);
   if(total && opus/total>.7) out.push([p(opus/total),'of tokens went to Opus','Routine edits and searches run fine on Sonnet. Switch with <code>/model</code>, keep Opus for design and hard bugs.']);
+  // with days from the widget's history most sessions have no title: told apart as in Sessions, by project and id
+  const who = s => `“${esc(name(s.k))}”`+(!LOGS.history || own(TITLES,s.k)&&TITLES[s.k] ? '' : ` (${esc(s.p)} · ${esc(s.k.slice(0,8))})`);
   const b = sessions.slice().sort((a,b)=>tot(b)-tot(a))[0];
-  if(b && sessions.length>1 && tot(b)/total>.4) out.push([p(tot(b)/total),'went to one session',`“${esc(name(b.k))}”. Use <code>/clear</code> between unrelated tasks.`]);
+  if(b && sessions.length>1 && tot(b)/total>.4) out.push([p(tot(b)/total),'went to one session',`${who(b)}. Use <code>/clear</code> between unrelated tasks.`]);
   const h = sessions.filter(s=>s.n>=30 && s.crn/s.n>150000).sort((a,b)=>b.crn/b.n-a.crn/a.n)[0];
-  if(h) out.push([fmt(h.crn/h.n).replace(/\.\d/,''),'tokens re-read on every message',`“${esc(name(h.k))}” has grown heavy. Run <code>/compact</code> there.`]);
+  if(h) out.push([fmt(h.crn/h.n).replace(/\.\d/,''),'tokens re-read on every message',`${who(h)} has grown heavy. Run <code>/compact</code> there.`]);
   if(total>1e6 && all.out/total<.002) out.push([(all.out/total*100).toFixed(2)+'%','is output, the rest is context','Shorter sessions and a leaner <code>CLAUDE.md</code> save the most.']);
   return out.length ? out.map(([v,t,d])=>`<div class="tipc"><b>${v}</b><div><strong>${t}</strong><p class="dim">${d}</p></div></div>`).join('') : '<p>Nothing stands out. Usage in this period looks healthy.</p>';
 }
@@ -234,7 +251,7 @@ function tips(sessions, all){
 const monday = d => { const x = new Date(d+'T00:00:00'); x.setDate(x.getDate()-(x.getDay()+6)%7); return iso(x); };
 const DIMS = {month:['Month',r=>r.d.slice(0,7)],week:['Week',r=>monday(r.d)],day:['Day',r=>r.d],project:['Project',r=>r.p],model:['Model',r=>r.m],agent:['Agent',r=>r.a||'Main session'],session:['Session',r=>r.s]};
 const SHOW = {all:['Everything',tot,usd],out:['Output',g=>g.out,g=>g.c?g.c[0]:0],cr:['Cache reads',g=>g.cr,g=>g.c?g.c[1]:0]}, TIME = ['month','week','day'];
-const said = (dim,k) => dim==='session' ? name(k) : dim==='month' ? MONTHS[+k.slice(5)-1]+' '+k.slice(0,4) : dim==='week' ? short(k)+' – '+short(plus(k,6)) : dim==='day' ? short(k) : dim==='model' ? bare(k) : k;
+const said = (dim,k) => dim==='session' ? name(k) : dim==='month' ? MONTHS[+k.slice(5)-1]+' '+k.slice(0,4) : dim==='week' ? (yearly() ? named(k,plus(k,6)) : short(k)+' – '+short(plus(k,6))) : dim==='day' ? (yearly() ? named(k,k) : short(k)) : dim==='model' ? bare(k) : k;
 const OTHER = '\u0001', SUM = '\u0002';
 function pivot(rows){
   const R = DIMS[pv.row][1], C = pv.col ? DIMS[pv.col][1] : ()=>'', [,tk,dol] = SHOW[pv.val], num = tok() ? tk : dol, all = group(rows, ()=>'all')[0];
@@ -257,26 +274,37 @@ function pivot(rows){
   $('gap').textContent = rn>rk.length ? `${rk.length} of ${rn} rows. The total counts all of them.` : '';
 }
 
+// The note under the chart: the days of the period that can be too low. Those before the first complete day are
+// what Claude Code deleted before anything was saved; a gap after it, days the widget did not save before their logs could go.
+function early(f,t,long){
+  const runs = gaps(f,t), lead = runs.length && runs[0][0]<FIRST ? runs.shift() : null;
+  const day = s => long ? short(s)+', '+s.slice(0,4) : short(s), run = ([a,b]) => long ? named(a,b) : a===b ? short(a) : short(a)+' – '+short(b);
+  const list = runs.slice(0,3).map(run), more = runs.length-list.length;
+  const said = more ? list.join(', ')+' and '+more+' more' : list.length>1 ? list.slice(0,-1).join(', ')+' and '+list.at(-1) : list[0];
+  return [lead && `Before ${day(FIRST)} the numbers can be too low: `+(LOGS.raised ? 'logs deleted before Claude Code was set to keep them longer do not come back.'
+      : `Claude Code deletes its logs after ${LOGS.days} day${LOGS.days===1?'':'s'}.`),
+    runs.length && `${said} can be too low${lead?' as well':''}: the widget did not save ${runs.length===1&&runs[0][0]===runs[0][1]?'it':'them'} in time.`].filter(Boolean).join(' ');
+}
+
 function render(){
   const root = document.documentElement; root.dataset.pal = state.pal; root.dataset.mode = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   const [f,t] = range(), live = new Set(group(DATA, r=>r.s).filter(s=>Date.now()/1000-s.t<3600).map(s=>s.k));
   const ok = r => (!state.project||r.p===state.project)&&(state.activity==='all'||(state.activity==='active')===live.has(r.s));
   const rows = DATA.filter(r=>r.d>=f&&r.d<=t&&ok(r)), shown = state.session ? rows.filter(r=>r.s===state.session) : rows, sessions = group(rows, r=>r.s);
   const all = group(shown, ()=>'all')[0] || {in:0,out:0,cw5m:0,cw1h:0,cr:0,n:0,models:{}}, c = all.c, active = new Set(shown.map(r=>r.d)).size;
-  const span = f===t ? short(f) : short(f)+' – '+short(t);
-  $('span').textContent = months()===1 ? MONTHS[parts(f)[1]-1]+' '+parts(f)[0] : span; $('prev').disabled = f<=(days[0]||lastDay); $('next').disabled = t>=lastDay; $('from').value = f; $('to').value = t;
-  $('sub').textContent = ['Claude Code on this PC', span+', '+parts(t)[0], state.project, state.session&&'“'+name(state.session)+'”'].filter(Boolean).join(' · ');
+  const long = yearly(), span = f===t ? short(f) : long ? named(f,t) : short(f)+' – '+short(t);
+  $('span').textContent = months()===1 ? MONTHS[parts(f)[1]-1]+' '+parts(f)[0] : long ? short(f)+', '+f.slice(0,4)+' – '+short(t) : span; $('prev').disabled = f<=(days[0]||lastDay); $('next').disabled = t>=lastDay; $('from').value = f; $('to').value = t;
+  $('sub').textContent = ['Claude Code on this PC', long ? span : span+', '+parts(t)[0], state.project, state.session&&'“'+name(state.session)+'”'].filter(Boolean).join(' · ');
   const on = (id,k,v) => document.querySelectorAll(`#${id} button`).forEach(b=>b.classList.toggle('on', b.dataset[k]===v));
   on('show','m',state.show); on('pal','c',state.pal); on('activity','a',state.activity); on('project','p',state.project); on('presets','p',state.preset);
   $('usdnote').hidden = !money_on();
-  // the headline; the change only when the days before are complete in the logs
-  const [pf,pt] = before(), was = pf>=KEPT && !state.session ? group(DATA.filter(r=>r.d>=pf&&r.d<=pt&&ok(r)), ()=>'all')[0] : null, ch = was && size(was) ? size(all)/size(was)-1 : null;
+  // the headline; the change only when every day before is complete, in the logs or in the widget's history
+  const [pf,pt] = before(), was = !gaps(pf,pt).length && !state.session ? group(DATA.filter(r=>r.d>=pf&&r.d<=pt&&ok(r)), ()=>'all')[0] : null, ch = was && size(was) ? size(all)/size(was)-1 : null;
   const budget = money_on() && COST.budget ? `<div class="second" title="Claude's own figure for the whole account, as of the last refresh of the widget. The filters do not change it."><b>${esc(COST.budget)}</b><span class="dim">included budget${COST.updated?', updated '+when(COST.updated):''}</span></div>` : '';
   $('hero').innerHTML = (tok()?`<div><b>${fmt(tot(all))}</b><span class="dim">tokens</span></div>`:'')+(money_on()?`<div class="${tok()?'second':''}"><b>${esc(cost(all))}</b><span class="dim">estimated cost</span></div>`:'')+budget
-    +(ch===null?'':`<div class="delta"><strong>${ch>=0?'▲':'▼'} ${ch>=3?(ch+1).toFixed(1)+'x':Math.abs(ch*100).toFixed(0)+'%'}</strong><br><span class="dim small">vs ${pf===pt?short(pf):short(pf)+' – '+short(pt)}</span></div>`);
+    +(ch===null?'':`<div class="delta"><strong>${ch>=0?'▲':'▼'} ${ch>=3?(ch+1).toFixed(1)+'x':Math.abs(ch*100).toFixed(0)+'%'}</strong><br><span class="dim small">vs ${long?named(pf,pt):pf===pt?short(pf):short(pf)+' – '+short(pt)}</span></div>`);
   chart(shown);
-  $('early').textContent = f<KEPT ? `Before ${short(KEPT)} the numbers can be too low: `+(LOGS.raised ? 'logs deleted before Claude Code was set to keep them longer do not come back.'
-    : `Claude Code deletes its logs after ${LOGS.days} day${LOGS.days===1?'':'s'}.`) : '';
+  $('early').textContent = early(f,t,long);
   const m = v => c ? money(v) : '–', many = (n,one) => n+' '+one+(n===1?'':'s');
   const tile = (id,l,[v,s]) => $(id).innerHTML = `<span class="dim">${l}</span><b>${esc(v)}</b><span class="dim small">${esc(s)}</span>`, pair = (a,b,s) => tok() ? [fmt(a), money_on()?m(b):s] : [m(b), s];
   tile('t1', 'Output', pair(all.out, c&&c[0], 'written by Claude')); tile('t2', 'Cache reads', pair(all.cr, c&&c[1], 'context read again'));
@@ -291,9 +319,10 @@ function render(){
     const sum = usd(all), cs = c||[0,0,0,0,0,0], ps = [['Output',cs[0],all.out],['Cache reads',cs[1],all.cr],['Cache writes, 5 min',cs[2],all.cw5m],['Cache writes, 1 hour',cs[3],all.cw1h],['Input',cs[4],all.in],['Web search',cs[5],null]].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
     const un = group(shown.filter(r=>!r.c&&tot(r)), r=>r.m); $('unpriced').textContent = un.length ? 'No price for '+un.map(g=>`${g.k} (${fmt(tot(g))} tokens)`).join(', ')+': left out of the sums.' : '';
     $('parts').innerHTML = ps.map(([l,v,k])=>bar(`${l} <span class="dim">${v/sum<.01?'&lt;1':Math.round(v/sum*100)}%</span>`, l, v, ps[0][1], '', k===null?null:fmt(k), money(v))).join('') || (un.length ? '' : '<p class="dim">No data</p>');
+    // a day from the history keeps its dollars even for a model the prices of the app no longer list
     const spans = {}; for(const r of shown) if(r.c) (spans[r.m]=spans[r.m]||new Set()).add(r.d);
     const tr = (a,since,q) => `<tr><td>${esc(a)}</td><td>${short(since)}, ${since.slice(0,4)}</td>${q.map(v=>`<td>$${v.toFixed(2)}</td>`).join('')}</tr>`;
-    $('prices').innerHTML = '<tr><th>Model</th><th>Since</th><th>Input</th><th>Output</th><th>Cache read</th></tr>'+Object.keys(spans).sort().flatMap(m=>PRICES[m].flatMap(([since,...p],i,l)=>{
+    $('prices').innerHTML = '<tr><th>Model</th><th>Since</th><th>Input</th><th>Output</th><th>Cache read</th></tr>'+Object.keys(spans).sort().flatMap(m=>(own(PRICES,m)&&PRICES[m]||[]).flatMap(([since,...p],i,l)=>{
       const nx = l[i+1]; if(![...spans[m]].some(d=>(!i||d>=since)&&(!nx||d<nx[0]))) return [];
       return p.length>3 ? [tr(bare(m)+', up to 100k input',since,p.slice(0,3)),tr(bare(m)+', over 100k input',since,p.slice(3))] : [tr(bare(m),since,p)]; })).join('');
   }
@@ -307,17 +336,19 @@ function render(){
   const list = sessions.sort((a,b)=>{ const x=val[key](a), y=val[key](b); return (x<y?-1:x>y?1:0)*(state.desc?-1:1); }), cut = state.all ? list : list.slice(0,8);
   const head = [['title','Title'],['date','Last active'],['msgs','Messages'],...(tok()?[['out','Output'],['size','Tokens']]:[]),...(money_on()?[[tok()?'cost':'size','Cost']]:[])];
   $('sessions').innerHTML = !list.length ? '<tr><td class="dim">No data</td></tr>' : `<tr>${head.map(([k,l])=>`<th data-k="${k}">${l}${key===k?(state.desc?' ▾':' ▴'):''}</th>`).join('')}</tr>`
-    +cut.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td title="${esc(name(s.k))}">${live.has(s.k)?'<span class="live" title="Active now"></span>':''}${esc(name(s.k))}<small>${esc(s.p)} · ${esc(s.k.slice(0,8))}</small></td><td>${short(s.last)}</td><td>${s.n}</td>${tok()?`<td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td>`:''}${money_on()?`<td>${esc(cost(s))}</td>`:''}</tr>`).join('');
+    +cut.map(s=>`<tr class="s" data-s="${esc(s.k)}"><td title="${esc(name(s.k))}">${live.has(s.k)?'<span class="live" title="Active now"></span>':''}${esc(name(s.k))}<small>${esc(s.p)} · ${esc(s.k.slice(0,8))}</small></td><td>${long?named(s.last,s.last):short(s.last)}</td><td>${s.n}</td>${tok()?`<td>${fmt(s.out)}</td><td>${fmt(tot(s))}</td>`:''}${money_on()?`<td>${esc(cost(s))}</td>`:''}</tr>`).join('');
   $('all').hidden = list.length<=8; $('all').textContent = state.all ? 'Show less' : `Show all ${list.length}`; $('all').onclick = ()=>{ state.all=!state.all; render(); };
   document.querySelectorAll('#sessions th').forEach(th=>th.onclick=()=>{ const k = th.dataset.k; state.desc = key===k ? !state.desc : true; state.sort=k; render(); });
   document.querySelectorAll('tr.s').forEach(tr=>tr.onclick=()=>{ state.session = state.session===tr.dataset.s?'':tr.dataset.s; render(); scrollTo({top:0}); });
   $('sel').innerHTML = state.session ? '<button class="link" id="clr" style="padding:0">Show all again</button>' : list.length ? 'Click a row to see only that one' : ''; if(state.session) $('clr').onclick = ()=>{ state.session=''; render(); };
-  $('foot').textContent = 'From the local logs of Claude Code, subagents included. Dates are local time.'+(money_on()?` Costs are an estimate by API list prices of ${short(COST.asOf)}, ${COST.asOf.slice(0,4)}, not a bill.`:'');
+  $('foot').textContent = 'From the local logs of Claude Code, subagents included.'+(LOGS.history?' Older days come from daily totals the widget saved on this PC.':'')+' Dates are local time.'+(money_on()?` Costs are an estimate by API list prices of ${short(COST.asOf)}, ${COST.asOf.slice(0,4)}, not a bill.`:'');
 }
 
 // --- controls
 const lm = (()=>{ const [y,m] = parts(lastDay); return [at(y,m-2,1), at(y,m-1,0)]; })();
 const PRESETS = [['Today',lastDay,lastDay],['7 days',back(7),lastDay],['30 days',back(30),lastDay],['This month',lastDay.slice(0,8)+'01',lastDay,'month'],['Last month',...lm,'month'],['90 days',back(90),lastDay]];
+// only with days older than 90 days, from the widget's history: without them it would be 90 days again
+if(days[0]<back(90)) PRESETS.push(['All time',days[0],lastDay]);
 $('presets').innerHTML = PRESETS.map(([l])=>`<button data-p="${l}">${l}</button>`).join('');
 document.querySelectorAll('#presets button').forEach((b,i)=>b.onclick=()=>{ const [l,f,t,u] = PRESETS[i]; Object.assign(state, {from:f, to:t, unit:u||'day', preset:l, session:''}); render(); });
 $('show').innerHTML = Object.entries(MODES).map(([m,l])=>`<button data-m="${m}">${l}</button>`).join('');

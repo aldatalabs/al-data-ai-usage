@@ -379,11 +379,12 @@ public sealed partial class Widget
     void ShowReport()
     {
         var costs = ReportCosts();
+        var keep = cfg.Flag("report_history", true);
         System.Threading.Tasks.Task.Run(() =>
         {
             try
             {
-                Shell.Open(Report.Build(Startup.SharedDir(), costs));
+                Shell.Open(Report.Build(Startup.SharedDir(), costs, keep));
             }
             catch (Exception e)
             {
