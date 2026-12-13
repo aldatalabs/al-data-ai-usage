@@ -20,13 +20,12 @@ internal static class Icons
     public static FontFamily? Family => Installed.Value;
 
     public const string Refresh = "", Appearance = "", Interval = "", Language = "",
-        Sources = "", Skin = "", Palette = "", Count = "", Lines = "",
+        Sources = "", Skin = "", Arrange = "", Palette = "", Count = "", Lines = "",
         Shuffle = "", Color = "", ShowReset = "", Pace = "", Lock = "",
         Toasts = "", Analytics = "", Report = "", Hide = "", Show = "",
         Autostart = "", Exit = "", CheckUpdates = "",
         Transparent = "",
         Mail = "", Link = "",
-        Cost = "",
         Feedback = "", Bug = "", Idea = "", Rate = "", Source = "", Store = "";
 }
 

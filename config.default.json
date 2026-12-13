@@ -4,6 +4,8 @@
   "palette": "dark",
   "icons": 5,
   "lines": "auto",
+  "arrange": "stack",
+  "source_order": [],
   "shuffle_minutes": 0,
   "scale": 1.0,
   "refresh_seconds": 600,
@@ -14,6 +16,7 @@
   "show_pace": true,
   "color_mode": "pace",
   "report_cost": "auto",
+  "report_history": true,
   "position": {
     "x": null,
     "y": null
@@ -73,10 +76,15 @@
   },
   "providers": {
     "claude_usage": {
+      "order": [],
       "enabled": true
     },
     "codex_usage": {
+      "order": [],
       "enabled": true
+    },
+    "gemini_usage": {
+      "enabled": false
     }
   }
 }

@@ -7,12 +7,22 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 - The credential file that Claude Code keeps in your user profile, to obtain the access token
   it already holds.
 - The session logs that Codex CLI keeps in your user profile, for the last rate-limit snapshot.
-- Your local Claude Code and Codex session logs, only when you build the usage report.
+- The Antigravity CLI's quota, only when you turn the Gemini source on, by running its local
+  `agy usage --json` command and reading the numbers it prints.
+- Your local Claude Code session logs, when you build the usage report, and once a day in the
+  background to keep the report's history (see What it stores). With `report_history` set to
+  `false` in the settings, only when you build the report.
+- For the same report and its history, how many days Claude Code keeps its logs
+  (`cleanupPeriodDays`), from the settings file of Claude Code in your user profile. Only that
+  number is used; nothing else from the file goes into the report.
 
 ## Where data goes
 
 - The Claude access token is sent to Anthropic's usage endpoint over HTTPS, in the same way
   Claude Code itself uses it. That is the only network request the widget makes on its own.
+- When the Gemini source is on, the widget runs the local `agy` command, which contacts Google
+  on your behalf with its own sign-in. The widget does not make that call itself and never reads
+  the Antigravity sign-in; it only reads the quota `agy` prints.
 - In the Store app, Check for updates asks the Microsoft Store whether a newer version exists,
   when you click it.
 - The app sends nothing to the author or to any other party. There is no telemetry, no
@@ -23,9 +33,21 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - Settings, the last successful fetch and the generated report, in your local application
   data folder. Uninstalling the app removes them.
-- If you switch "API cost estimate" on the report page, your browser remembers that one choice
-  until you change the setting in the menu or clear the browser's site data. Uninstalling the
-  app does not remove it.
+- The history of the usage report, `history.json` in the same folder, so that the report keeps
+  the days Claude Code has deleted from its logs. For each past day: the tokens, the number of
+  messages, the time of the last reply and the estimated cost by session ID, project folder name,
+  model and subagent type, and whether the day was saved complete. No session titles, prompts,
+  replies, full paths, access token or account. The widget saves it once a day and each time you
+  build the report, and keeps it until you delete the file. A history file the widget cannot read
+  is renamed `history.bad.json` and kept the same way. Uninstalling the Store app removes it,
+  unless that folder was already there from a build from source: then it stays until you delete
+  it. With
+  `report_history` set to `false` nothing is added to it; the report still shows what was saved
+  before.
+- Your browser remembers what you pick on the report page yourself: what it shows (tokens,
+  estimated costs or both), the colors, and the rows, columns and values of Your table. The
+  period, the project and the session are not kept. It stays until you clear the browser's site
+  data; uninstalling the app does not remove it.
 
 ## Contact
 

@@ -21,6 +21,8 @@ public sealed partial class Widget
     const int BottomOverhang = 12;
     static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(30);
     static readonly TimeSpan TopEvery = TimeSpan.FromMilliseconds(800);
+    /// <summary>The history of the usage report is saved this long after the start, not in the rush of it.</summary>
+    const long HistoryAfter = 60_000;
 
     readonly JsonObject cfg;
     I18n i18n;
@@ -38,6 +40,8 @@ public sealed partial class Widget
     Tray? tray;
     bool hidden;
     string? systemSnapshot;
+    readonly long startedAt = Environment.TickCount64;
+    DateTime historyDay;
 
     public Widget()
     {
@@ -77,9 +81,18 @@ public sealed partial class Widget
         window.Locked = () => cfg.Flag("locked", false);
         window.DoubleClicked += RefreshNow;
         window.MenuRequested += PopupMenu;
-        window.MouseEnter += (_, _) => tooltip.Schedule();
+        window.MouseEnter += (_, _) =>
+        {
+            if (!arranging)
+                tooltip.Schedule();
+        };
         window.MouseLeave += (_, _) => tooltip.Leave();
-        window.PreviewMouseLeftButtonDown += (_, _) => tooltip.Hide();
+        window.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (!arranging)
+                tooltip.Hide();
+        };
+        WireArrange();
         window.Moved += (x, y) =>
         {
             cfg["position"] = new JsonObject { ["x"] = x, ["y"] = y };
@@ -131,7 +144,8 @@ public sealed partial class Widget
 
     Layout MakeLayout() => Skins.Make(cfg.Str("layout", "rows"), new LayoutOptions(
         theme, cfg.Num("scale", 1.0), cfg.Flag("show_reset", true), i18n, cfg.Flag("show_pace", true),
-        cfg.Str("color_mode", "pace"), cfg.Int("icons", 8), cfg["lines"], window.PixelsPerDip, window.Transparent));
+        cfg.Str("color_mode", "pace"), cfg.Int("icons", 8), cfg["lines"], window.PixelsPerDip, window.Transparent,
+        cfg.Str("arrange", "stack")));
 
     int Interval => Math.Max(MinRefresh, cfg.Int("refresh_seconds", 600));
 
@@ -144,8 +158,13 @@ public sealed partial class Widget
         return list is JsonArray items ? items.Select(Json.AsString).OfType<string>().ToHashSet() : [];
     }
 
+    /// <summary>Gauges in the order the user dragged them into. The data and the cache keep the order of
+    /// the fetch: without the lists, and after Reset order, that is the order.</summary>
+    List<Gauge> Ordered =>
+        Order.Apply(gauges, cfg.Strings("source_order"), provider => cfg.Obj("providers").Obj(provider).Strings("order"));
+
     /// <summary>Gauges minus the ones hidden via check marks in the sources menu.</summary>
-    List<Gauge> Visible => gauges.Where(g => !HiddenKeys(g.Provider, g.Account).Contains(g.Key)).ToList();
+    List<Gauge> Visible => Ordered.Where(g => !HiddenKeys(g.Provider, g.Account).Contains(g.Key)).ToList();
 
     List<string> Errors => failures.Select(i18n.Error).Concat(localErrors).ToList();
 
@@ -235,6 +254,30 @@ public sealed partial class Widget
         FollowSystemTheme();
         if (gauges.Count > 0)
             Redraw();
+        SaveHistory();
+    }
+
+    /// <summary>Once a calendar day the days the logs of Claude Code still hold in full go into the history of the
+    /// usage report, off the UI thread. report_history is read here, on it.</summary>
+    void SaveHistory()
+    {
+        if (historyDay == DateTime.Today || Environment.TickCount64 - startedAt < HistoryAfter || !cfg.Flag("report_history", true))
+            return;
+        historyDay = DateTime.Today;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                History.Update();
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Trace.WriteLine(e);
+            }
+            // the logs read leave tens of megabytes of garbage, which an idle widget would hold for hours; a plain
+            // collection frees it but keeps the regions committed, an aggressive one gives them back to Windows
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        });
     }
 
     string? SystemSnapshot() =>
@@ -268,13 +311,18 @@ public sealed partial class Widget
     // --- drawing ---------------------------------------------------------
     void Redraw()
     {
-        var shown = Visible;
+        var shown = Dropped(Visible);
         Size size;
         if (shown.Count > 0)
         {
             var current = layout;
+            var mode = ArrangeMode();
             size = current.Size(shown);
-            window.Paint(theme.Bg, dc => current.Draw(dc, shown));
+            window.Paint(theme.Bg, dc =>
+            {
+                current.Mode = mode;
+                current.Draw(dc, shown);
+            });
         }
         else
         {
@@ -375,6 +423,7 @@ public sealed partial class Widget
 
     void ToggleHidden()
     {
+        EndArrange();
         hidden = !hidden;
         tooltip.Hide();
         if (hidden)

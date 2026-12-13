@@ -1,7 +1,8 @@
 # al-data-ai-usage
 
 A desktop widget for Windows 11: fill bars for your AI usage limits, always on
-top, sitting in the free space of the taskbar. Supports Claude Code and Codex CLI.
+top, sitting in the free space of the taskbar. Supports Claude Code, Codex CLI
+and the Antigravity CLI (Gemini).
 
 Installed from the Microsoft Store, which also keeps it up to date, or built
 from source with the .NET 10 SDK. No admin rights either way.
@@ -14,7 +15,8 @@ from source with the .NET 10 SDK. No admin rights either way.
 ## Requirements
 
 - Windows 10 (2004 or later) or Windows 11
-- Claude Code, already signed in (the widget reads its token); Codex CLI is optional
+- Claude Code, already signed in (the widget reads its token); Codex CLI and the
+  Antigravity CLI (`agy`, for Gemini, signed in) are optional
 - To build from source: the [.NET 10 SDK](https://dotnet.microsoft.com/download)
 
 ## Installing
@@ -48,8 +50,9 @@ task, and the menu item opens Settings > Apps > Startup to switch it.
 | Drag with the left button | move the widget; the position is saved |
 | Hover | tooltip: exact %, reset time, plan, last refresh time |
 | Double-click | refresh now |
-| Right-click | menu: sources, appearance (skin, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
+| Right-click | menu: sources, appearance (skin, arrangement, lines, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
 | Click the tray icon | hide/show the widget |
+| Drag after "Arrange gauges…" | reorder the gauges and the sources; Esc or a click elsewhere ends it |
 
 The widget keeps itself on top: the taskbar is topmost too, and a click on it
 pushes the widget underneath. So every 0.8 s the widget reasserts its place
@@ -62,7 +65,7 @@ overflow onto the taskbar.
 
 The menu is custom-drawn in the Windows 11 style: rounded corners, side
 flyouts, arrow-key navigation. Everything about the look lives under a single
-"Appearance" item: skin, palette, color mode and shuffle.
+"Appearance" item: skin, arrangement, lines, palette, color mode and shuffle.
 
 ## Refresh interval
 
@@ -169,6 +172,33 @@ switch by itself, within half a minute.
 A palette defines `bg`, `track`, `text`, `dim`, `levels`, `pace_levels` and is
 applied on top of `theme` from the config. A new palette = a new file.
 
+## Arrangement
+
+Menu "Arrangement": how the sources stand when there are several. The config
+key is `arrange`.
+
+| Key | Name | Layout |
+|---|---|---|
+| `stack` (default) | Stacked | sources one under another, the name above each |
+| `side` | Side by side | sources as columns, the name above each |
+| `table` | Table | a row per source, the name on the left; the columns line up |
+| `line` | One line | everything in a single row, each name on the left of its gauges |
+
+Lines works inside each source. In Table and One line, Lines "Auto" means 1.
+One line is wide: with Rows and the reset timer, two sources take about
+1,100 px; Strip, Bars or Rings keep it short. With a single source there are
+no names: Side by side is Stacked, Table and One line put every gauge in one
+row.
+
+"Arrange gauges…" in the same menu lets you drag the gauges into another order
+within their source and, with several sources, the sources by their names.
+Dashed frames show what can be taken; Esc, a click elsewhere or the menu ends
+it. The order is saved as lists of keys: `providers.<id>.order` for the gauges
+of a source, `source_order` for the sources. What a list does not name follows
+in the usual order, so a new gauge goes to the end of its source. The tooltip
+and the tray icon's tooltip use the same order. "Reset order" empties the
+lists.
+
 ## Lines
 
 Menu "Lines": `Auto`, 1, 2 or 3. How many lines the gauges take — the widget
@@ -181,7 +211,8 @@ computes the rest.
 | 1 | 747×23 — a single row |
 
 `Auto` takes the skin's natural layout: `rows` and the icon skins — a column;
-`cells`, `strip`, `bars`, `rings` — a single row. The config key is `lines`.
+`cells`, `strip`, `bars`, `rings` — a single row. In the Table and One line
+arrangements `Auto` is 1. The config key is `lines`.
 
 ## Icon count
 
@@ -215,13 +246,18 @@ through the menu.
 Useful keys: `language` (`system` by default: the Windows display language, or a code such as
 `uk`), `scale` (1.25 for large screens),
 `refresh_seconds` (minimum 60), `theme.levels` (color thresholds),
-`toasts.thresholds`, `report_cost` (dollars in the usage report: `auto`, `on` or `off`, see
-[API cost estimate](#api-cost-estimate)).
+`toasts.thresholds`, `report_cost` (whether the usage report opens with dollars until you pick on
+the page: `auto`, `on` or `off`, see [Estimated costs](#estimated-costs)), `report_history`
+(`false`: the widget no longer saves the daily totals of the report, see
+[Complete days](#complete-days)).
 
 The language can also be switched from the menu. Translations are in
 `locales/<code>.json`, one file per language: en, de, es, fr, it, nl, pl,
 pt-BR, tr, uk. A new language = a new file, no code changes; a missing key
 falls back to English.
+
+The order of the sources and gauges (`source_order`, `providers.<id>.order`)
+is set by dragging, see [Arrangement](#arrangement).
 
 ## Data source
 
@@ -274,69 +310,135 @@ then (`resets_at` in the past), 0 % is shown.
 Disable with the check mark in the "Sources" menu or in the config:
 `providers.codex_usage.enabled = false`.
 
+## Gemini
+
+`src/AiUsage/Providers/GeminiUsage.cs` reads Antigravity CLI quota. The widget
+spawns the local command `agy usage --json` and parses what it prints; it makes
+no network request of its own — `agy` holds the OAuth token and makes the Google
+call. The output lists limit windows, each one becoming a gauge:
+
+```json
+{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[
+  {"window":"weekly","remaining_fraction":1,"reset_time":"2026-12-19T18:50:16Z"}
+]}]}}}
+```
+
+The number is a last-known snapshot (it refreshes when `agy` restarts), the same
+framing as Codex; if a window has already rolled over (`reset_time` in the past),
+0 % is shown. Every bucket becomes a gauge, so a paid tier with more windows shows
+them all.
+
+This source is **off by default**: the Antigravity CLI is niche, and on without it
+would read as "not found" for most people. Turn it on with the check mark in the
+"Sources" menu, or in the config: `providers.gemini_usage.enabled = true`. It needs
+`agy` on the `PATH` (installed from [antigravity.google](https://antigravity.google))
+and signed in with OAuth, not a Gemini API key.
+
 ## Usage analytics
 
-Three menu items:
+Two menu items:
 
 - **Show spending analytics** — opens the usage page on claude.ai.
 - **Build usage analytics** — builds a report from **local** Claude Code logs
   (`%USERPROFILE%\.claude\projects\*\*.jsonl` and the subagents' logs in
   `<session>\subagents\` beside them, read-only) and opens it in the browser.
-- **API cost estimate** — a check mark: whether that report opens with dollars beside the tokens.
 
-The report is a single self-contained HTML file, `analytics.html`: the data is
-embedded in the page, with period filters, active and inactive sessions with
-titles and IDs, tokens by kind (input / output / cache write / cache read) and
-recommendations. A build from source writes it to
+The report is a single self-contained HTML file, `analytics.html`: the data is embedded in the
+page, and it needs no network. A build from source writes it to
 `%LOCALAPPDATA%\al-data-ai-usage\`, the Store app to its package's
 `LocalCache` folder. It is built in the background because the logs can be
-large; it covers the last 90 days (`Days` in `src/AiUsage/Core/Report.cs`).
+large; it reads the last 90 whole days of logs, today included (`Days` in `src/AiUsage/Core/Report.cs`),
+and adds the older days the widget saved itself, see [Complete days](#complete-days).
 
-Claude Code deletes its own logs after 30 days by default, and a day without logs is gone from
-the report too. To keep more, raise `cleanupPeriodDays` in `%USERPROFILE%\.claude\settings.json`.
+The page is a dashboard. At the top, the total for the period with a chart by day in the colors
+of the models, and the change against the period before; then tiles for output, cache reads, the
+average active day and the sessions; Tips; Models; Projects; Subagents; Your table; Sessions. On
+the side:
 
-Subagents are included: their tokens count toward the session that started them.
-Two blocks show them, and follow the same filters as the rest of the page: "Main
-and subagents" splits the tokens between the main conversations and the
-subagents, "By agent" lists the 12 types of subagent that used the most. Both
-are hidden when the selection has no subagents. The Msgs column counts the main
-conversation only.
+- **Show** — Tokens, Tokens + estimated costs, or Estimated costs; see
+  [Estimated costs](#estimated-costs).
+- **Period** — Today, 7 days, 30 days, This month, Last month, 90 days, or any dates From and To;
+  All time too, once the report has days older than 90 days. The arrows go to the period before
+  and after: a whole month moves by months, anything else by its own length. "Today" is the last
+  day with activity. A period longer than 92 days is charted by week, from Monday.
+- **Project** and **Sessions** (all, active now, finished) narrow the whole page. A click on a row
+  of the sessions shows that session alone, "Show all again" goes back.
+- **Colors** — Green, Blue or Warm. Light or dark follows Windows.
 
-### API cost estimate
+**Your table** is a table of your own: rows and columns by month, week, day, project, model, agent
+or session (rows only), and the values of all tokens, of output or of cache reads. Click a header
+to sort by it. It shows the first 12 rows; its total counts all of them.
+
+The browser remembers what you pick on the page: Show, Colors, and the rows, columns and values of
+Your table. Only what you pick yourself: until then the page opens as the widget says. The period,
+the project and the session start afresh each time.
+
+A project is the folder its session was started in, wherever the session went later. A worktree
+of Claude Code, `<repo>\.claude\worktrees\<name>`, counts as its repository, and a subagent
+belongs to the project of its session. Two folders with the same name in different places are one
+project.
+
+Subagents are included: their tokens count toward the session that started them. The Subagents
+block splits the tokens between the main conversations and the subagents and lists the types of
+subagent that used the most; it is hidden when the selection has no subagents. The Messages column
+counts the main conversation only.
+
+### Complete days
+
+Claude Code deletes its logs after `cleanupPeriodDays` days, set in
+`%USERPROFILE%\.claude\settings.json`, 30 by default; it keeps those of Claude Desktop. So older
+days in the report are too low rather than empty. The report reads that one number and says under
+the chart from which day the numbers can be too low, and it compares with the period before only
+when that period is complete. To keep more, raise `cleanupPeriodDays`. What was deleted before
+does not come back, so the logs never count for more than the last 30 days as complete.
+
+The widget keeps the days itself: once a day, and each time you build the report, it saves the
+daily totals of the report into `history.json` beside its settings, without session titles,
+prompts or replies. A day saved while all of its logs were still there stays complete in the
+report after Claude Code deletes them. The first save takes everything the logs still have, and
+marks the days older than the last `cleanupPeriodDays` (30 at most) as possibly too low. After
+the widget has been off for a while, the next save fills in every day it missed; only the days
+older than `cleanupPeriodDays` (30 at most) by then stay possibly too low, and the note under the
+chart names them. `report_history: false` stops the saving, and the report still shows what was
+saved before; to forget it, delete `history.json`, and `history.bad.json` if there is one.
+
+### Estimated costs
 
 What the same tokens would cost at Anthropic's
-[API list prices](https://platform.claude.com/docs/en/about-claude/pricing). It is a guide, not a
-bill: Pro, Max and Team are a flat fee, an Enterprise contract may have its own prices, and the
-logs are those of this computer only.
+[API list prices](https://platform.claude.com/docs/en/about-claude/pricing). It is an estimate,
+not a bill: Pro, Max and Team are a flat fee, an Enterprise contract may have its own prices, and
+the logs are those of this computer only.
 
-On Enterprise it is on from the start, on the other plans off. Switch it with the check mark in
-the menu, or with the `report_cost` key: `auto` (the default) goes by the plan, `on` and `off` do
-not. The page has the same check box. The browser remembers what you choose there until you
-change the setting in the menu.
+Show, on the side of the page, has three choices. Tokens: no dollars at all. Tokens + estimated
+costs: dollars beside the tokens. Estimated costs: the blocks, the table and the sessions in
+dollars only, the bars and the order by dollars. Until you pick one there, the `report_cost` key
+decides how the page opens: `auto` (the default) opens with dollars on Enterprise and without on
+the other plans, `on` and `off` do not look at the plan. Once you pick, the browser remembers your
+choice, and the key no longer matters.
 
-With the estimate on, dollars stand beside the tokens in the tiles at the top, in every block of
-bars and in the Cost column of the sessions, and there is more on the page:
+With dollars, there is more on the page:
 
-- **What the money went to** — output, cache reads, cache writes for 5 minutes and for 1 hour,
+- **Cost by type** — output, cache reads, cache writes for 5 minutes and for 1 hour,
   input and web searches, each with its share.
-- **Included budget** — Enterprise only: Claude's own figure for the whole account, as of the
-  last refresh of the widget. The filters do not change it.
+- **Included budget** — Enterprise only, beside the estimated cost at the top: Claude's own figure
+  for the whole account, as of the last refresh of the widget. The filters do not change it.
 - **Prices used** — the price history behind the sums: each model, the day its price began, and
   the price of input, output and cache reads.
 
 Every day is counted at the price of that day, so a price change does not touch the days before
 it. The prices are part of the app (`src/AiUsage/Core/Prices.cs`) and are updated with it; nothing
-is downloaded. A model the app has no price for is left out of the sums and named under "Not
-priced", with its tokens.
+is downloaded. A model the app has no price for shows "–" instead of dollars, is left out of the
+sums and is named under Cost by type, with its tokens.
 
 ## Sources
 
-The "Sources" menu lists the built-in providers, Claude and Codex, and lets you
-turn either off with a check mark. A disabled source disappears from the gauges
-right away; an enabled one appears after the next request.
+The "Sources" menu lists the built-in providers, Claude, Codex and Gemini, and
+lets you turn each off with a check mark. A disabled source disappears from the
+gauges right away; an enabled one appears after the next request. Gemini is off
+until you turn it on.
 
-The gauge label shows whose it is: `Claude 5h`, `Codex 7d`. The name comes
-from the provider's `Title`.
+The gauge label shows whose it is: `Claude 5h`, `Codex 7d`, `Gemini 7d`. The name
+comes from the provider's `Title`.
 
 A source may serve more than one account — Claude Code can be signed in to a
 personal or a company account, with a different set of limits each. The widget

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Windows.Threading;
 using AlData.AiUsage.Core;
 using AlData.AiUsage.Providers;
 using AlData.AiUsage.Ui.Layouts;
@@ -36,6 +37,7 @@ public sealed partial class Widget
     /// <summary>At the cursor, from the widget or the tray.</summary>
     void PopupMenu()
     {
+        EndArrange();
         tooltip.Hide();
         menu?.Close();
         menu = BuildMenu();
@@ -55,6 +57,22 @@ public sealed partial class Widget
         foreach (var name in Skins.Names)
             skins.AddRadio(T($"layout.{name}"), name == current, () => SetLayout(name));
 
+        var arrangements = look.AddSubmenu(T("menu.arrange"), Icons.Arrange);
+        foreach (var name in Layout.Arrangements)
+            arrangements.AddRadio(T($"arrange.{name}"), name == layout.Arrange, () => SetOption("arrange", name));
+        arrangements.AddSeparator();
+        // after the menu has closed: the widget takes the foreground from it
+        arrangements.AddCommand(T("arrange.order"), () => window.Dispatcher.BeginInvoke(() => EnterArrange(), DispatcherPriority.Input),
+                                enabled: CanArrange);
+        arrangements.AddCommand(T("arrange.reset"), ResetOrder, enabled: HasOrder);
+
+        var lines = look.AddSubmenu(T("menu.lines"), Icons.Lines);
+        var currentLines = cfg.HasValue("lines") ? Json.AsString(cfg["lines"]) : "auto";
+        foreach (var count in LineChoices)
+            lines.AddRadio(count == "auto" ? T("lines.auto") : count, count == currentLines,
+                           () => SetOption("lines", count == "auto" ? JsonValue.Create(count) : JsonValue.Create(int.Parse(count))));
+        look.AddSeparator();
+
         var intervals = root.AddSubmenu(T("menu.interval"), Icons.Interval);
         foreach (var seconds in Intervals)
             intervals.AddRadio(IntervalLabel(seconds), seconds == Interval, () => SetInterval(seconds));
@@ -68,12 +86,6 @@ public sealed partial class Widget
         var currentIcons = cfg.Int("icons", 8);
         foreach (var count in IconChoices)
             icons.AddRadio(count.ToString(), count == currentIcons, () => SetOption("icons", count));
-
-        var lines = look.AddSubmenu(T("menu.lines"), Icons.Lines);
-        var currentLines = cfg.HasValue("lines") ? Json.AsString(cfg["lines"]) : "auto";
-        foreach (var count in LineChoices)
-            lines.AddRadio(count == "auto" ? T("lines.auto") : count, count == currentLines,
-                           () => SetOption("lines", count == "auto" ? JsonValue.Create(count) : JsonValue.Create(int.Parse(count))));
 
         var shuffle = look.AddSubmenu(T("menu.shuffle"), Icons.Shuffle);
         var currentShuffle = cfg.Int("shuffle_minutes", 0);
@@ -95,7 +107,7 @@ public sealed partial class Widget
         var sources = root.AddSubmenu(T("menu.sources"), Icons.Sources);
         foreach (var (key, title, enabled) in ProviderRegistry.Catalog(cfg))
         {
-            var known = gauges.Where(g => g.Provider == key).ToList();
+            var known = Ordered.Where(g => g.Provider == key).ToList();
             if (known.Count == 0)
             {
                 sources.AddCheck(title, enabled, () => SetProvider(key, !enabled));
@@ -128,8 +140,6 @@ public sealed partial class Widget
         root.AddSeparator();
         root.AddCommand(T("menu.analytics"), () => Shell.Open(UsageUrl), icon: Icons.Analytics);
         root.AddCommand(T("menu.report"), ShowReport, icon: Icons.Report);
-        var costShown = ReportCosts().Shown;
-        root.AddCheck(T("menu.report_cost"), costShown, () => SetOption("report_cost", costShown ? "off" : "on"), Icons.Cost);
 
         root.AddSeparator();
         root.AddCommand(hidden ? T("menu.show") : T("menu.hide"), ToggleHidden, icon: hidden ? Icons.Show : Icons.Hide);
@@ -259,7 +269,7 @@ public sealed partial class Widget
     {
         cfg[key] = value;
         Config.Save(cfg);
-        if (key is "show_reset" or "show_pace" or "color_mode" or "icons" or "lines")
+        if (key is "show_reset" or "show_pace" or "color_mode" or "icons" or "lines" or "arrange")
             RebuildLayout();
         else if (key == "topmost")
             window.Topmost = Json.Truthy(value);
@@ -301,6 +311,19 @@ public sealed partial class Widget
         if (!visible)
             list.Add(key);
         store[slot] = new JsonArray(list.Select(k => (JsonNode?)k).ToArray());
+        Config.Save(cfg);
+        Redraw();
+        UpdateTray();
+    }
+
+    /// <summary>Back to the order of the data: sources as the config lists the providers, gauges as each
+    /// source sends them. Nothing else changes.</summary>
+    void ResetOrder()
+    {
+        cfg["source_order"] = new JsonArray();
+        foreach (var (_, node) in cfg.Obj("providers") ?? new JsonObject())
+            if (node is JsonObject settings && settings.ContainsKey("order"))
+                settings["order"] = new JsonArray();
         Config.Save(cfg);
         Redraw();
         UpdateTray();
@@ -355,17 +378,18 @@ public sealed partial class Widget
         toasts.Show(text, levels.Count == 0 ? theme.Dim : ok ? levels[0].Color : levels[^1].Color, theme.Text);
     }
 
-    /// <summary>Whether the report opens with dollars. By itself only on Enterprise, which pays by use;
-    /// the other plans are a flat fee. Either sign of Enterprise will do: the plan's name in the token is
-    /// not documented, and the budget may be missing from a response.</summary>
+    /// <summary>Whether the report opens with dollars, until a choice made on the page itself. report_cost "on"
+    /// or "off" says so; "auto", or anything else, goes by the plan: dollars only on Enterprise, which pays
+    /// by use; the other plans are a flat fee. Either sign of Enterprise will do: the plan's name in the
+    /// token is not documented, and the budget may be missing from a response.</summary>
     Report.CostView ReportCosts()
     {
         const string claude = "claude_usage";
         var plan = Plan(claude) ?? "";
         var budget = gauges.FirstOrDefault(g => g.Provider == claude && g.Key == "budget");
         var enterprise = budget is not null || plan.StartsWith("enterprise", StringComparison.OrdinalIgnoreCase);
-        var setting = cfg.Str("report_cost", "") is "on" or "off" ? cfg.Str("report_cost", "") : "auto";
-        return new Report.CostView(setting, setting == "on" || (setting == "auto" && enterprise),
+        var setting = cfg.Str("report_cost", "auto");
+        return new Report.CostView(setting == "on" || (setting != "off" && enterprise),
                                    enterprise ? "enterprise" : plan is "" or ['?', ..] ? "" : "flat",
                                    budget is { Detail.Length: > 0 } ? budget.Detail : null, updatedAt);
     }
@@ -375,11 +399,12 @@ public sealed partial class Widget
     void ShowReport()
     {
         var costs = ReportCosts();
+        var keep = cfg.Flag("report_history", true);
         System.Threading.Tasks.Task.Run(() =>
         {
             try
             {
-                Shell.Open(Report.Build(Startup.SharedDir(), costs));
+                Shell.Open(Report.Build(Startup.SharedDir(), costs, keep));
             }
             catch (Exception e)
             {

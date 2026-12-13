@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -62,6 +64,12 @@ public static class Config
 
     public static string Str(this JsonObject? o, string key, string fallback) =>
         Json.AsString(o?[key]) ?? fallback;
+
+    /// <summary>The strings of the array at key: anything but an array is empty, anything but a string is skipped.</summary>
+    public static List<string> Strings(this JsonObject? o, string key) =>
+        o?[key] is JsonArray items
+            ? items.Where(n => n?.GetValueKind() == JsonValueKind.String).Select(Json.AsString).OfType<string>().ToList()
+            : [];
 
     /// <summary>bool(cfg.get(key, default)): a missing key is the default, a present one is truthy or not.</summary>
     public static bool Flag(this JsonObject? o, string key, bool fallback) =>

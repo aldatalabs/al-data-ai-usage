@@ -12,7 +12,7 @@ namespace AlData.AiUsage.Ui.Layouts;
 /// <summary>What a skin needs from the config, read once per rebuild.</summary>
 public sealed record LayoutOptions(Theme Theme, double Scale, bool ShowReset, I18n I18n, bool ShowPace,
                                    string ColorMode, int Icons, JsonNode? Lines, double PixelsPerDip,
-                                   bool Transparent = false);
+                                   bool Transparent = false, string Arrange = "stack");
 
 /// <summary>A font the skins draw with: em size in DIPs, regular or bold Segoe UI.</summary>
 public readonly record struct Font(double Size, bool Bold);
@@ -26,6 +26,9 @@ public abstract class Layout
     protected const int DotPad = 5;
     /// <summary>The width of one icon in the icon skins; Rows sizes its bar by it.</summary>
     public const int ItemCell = 16;
+    /// <summary>How the sources stand, by config name: one under another, side by side, a table with
+    /// the names on the left, all in one row. An unknown name is the first, Stacked.</summary>
+    public static readonly string[] Arrangements = ["stack", "side", "table", "line"];
 
     readonly Dictionary<Color, SolidColorBrush> brushes = [];
     readonly Dictionary<(Color, double), Pen> pens = [];
@@ -41,10 +44,14 @@ public abstract class Layout
     readonly double scale;
     readonly double pixelsPerDip;
     protected readonly Font small, norm, bold, tiny;
+    /// <summary>The arrange mode's frame of what can be dragged: dashes and gaps of S(2), in the dim color.</summary>
+    readonly Pen dashes;
 
     public virtual bool SupportsReset => true;
     /// <summary>The skin's natural layout when lines is "auto".</summary>
     public virtual int DefaultLines => 3;
+    /// <summary>The arrangement in use, one of Arrangements.</summary>
+    public string Arrange { get; }
 
     protected Layout(LayoutOptions o)
     {
@@ -56,12 +63,17 @@ public abstract class Layout
         pixelsPerDip = o.PixelsPerDip;
         transparent = o.Transparent;
         icons = Math.Clamp(o.Icons, 3, 20);
-        lines = Json.AsDouble(o.Lines) is { } n && !double.IsNaN(n) ? Math.Clamp((int)n, 1, 3) : DefaultLines;
+        Arrange = Arrangements.Contains(o.Arrange) ? o.Arrange : Arrangements[0];
+        // Table and One line are rows of sources: there "auto" is one line each.
+        lines = Json.AsDouble(o.Lines) is { } n && !double.IsNaN(n) ? Math.Clamp((int)n, 1, 3)
+            : Arrange is "table" or "line" ? 1 : DefaultLines;
         showReset = o.ShowReset && SupportsReset;
         small = new Font(S(9), false);
         norm = new Font(S(10), false);
         bold = new Font(S(10), true);
         tiny = new Font(S(8), false);
+        dashes = new Pen(Brush(theme.Dim), Device) { DashStyle = new DashStyle([S(2) / Device, S(2) / Device], 0), DashCap = PenLineCap.Flat };
+        dashes.Freeze();
     }
 
     public int S(double value) => Math.Max(1, (int)Math.Round(value * scale, MidpointRounding.ToEven));
@@ -102,40 +114,167 @@ public abstract class Layout
     List<(string Source, List<Gauge> Block)> Blocks(IReadOnlyList<Gauge> gauges, bool captioned) =>
         captioned ? Groups(gauges) : [("", gauges.ToList())];
 
-    public Size Size(IReadOnlyList<Gauge> gauges)
-    {
-        var (cellW, cellH) = CellSize(gauges);
-        var captioned = Captioned(gauges);
-        double width = 0, height = 0;
-        foreach (var (_, block) in Blocks(gauges, captioned))
-        {
-            var (used, cols) = Grid(block);
-            width = Math.Max(width, cellW * cols + S(12) * (cols - 1));
-            height += cellH * used + (captioned ? CaptionHeight : 0);
-        }
-        return new Size(S(6) * 2 + width, S(5) * 2 + height);
-    }
+    /// <summary>A source's block in place. The caption, empty when there is none, starts at At and is
+    /// centered on it: Left, on the first line in Table and One line; above the block otherwise.
+    /// Then a rectangle per cell, and the block's own.</summary>
+    sealed record Placed(string Caption, Point At, bool Left, List<(Gauge Gauge, Rect Cell)> Cells, Rect Block);
 
-    public virtual void Draw(DrawingContext dc, IReadOnlyList<Gauge> gauges)
+    /// <summary>Where every caption and cell goes, and the size of the whole: Size and Draw both read it.
+    /// Stacked and Table go down, Side by side and One line go right. A block is never narrower than
+    /// its caption.</summary>
+    (List<Placed> Blocks, Size Size) Place(IReadOnlyList<Gauge> gauges)
     {
-        double padX = S(6), y = S(5);
         var (cellW, cellH) = CellSize(gauges);
         var captioned = Captioned(gauges);
-        foreach (var (source, block) in Blocks(gauges, captioned))
+        var groups = Blocks(gauges, captioned);
+        var left = captioned && Arrange is "table" or "line";
+        var down = Arrange is "stack" or "table";
+        // Table lines its captions up in one column; One line gives each block its own.
+        var column = left ? groups.Max(g => Measure(g.Source, small)) + S(10) : 0;
+        double x = S(6), y = S(5), width = 0, height = 0;
+        var placed = new List<Placed>();
+        foreach (var (source, block) in groups)
         {
-            if (captioned)
-            {
-                TextW(dc, source, padX, y + CaptionHeight / 2.0, small, theme.Dim);
-                y += CaptionHeight;
-            }
             var (used, cols) = Grid(block);
+            var captionW = captioned ? Measure(source, small) : 0;
+            var indent = !left ? 0 : down ? column : captionW + S(10);
+            var top = captioned && !left ? CaptionHeight : 0;
+            var w = Math.Max(indent + cellW * cols + S(12) * (cols - 1), captionW);
+            var h = top + cellH * used;
+            var cells = new List<(Gauge, Rect)>();
             for (var index = 0; index < block.Count; index++)
             {
                 var (row, col) = Math.DivRem(index, cols);
-                DrawCell(dc, padX + col * (cellW + S(12)), y + row * cellH, cellW, cellH, block[index]);
+                cells.Add((block[index], new Rect(x + indent + col * (cellW + S(12)), y + top + row * cellH, cellW, cellH)));
             }
-            y += cellH * used;
+            placed.Add(new Placed(captioned ? source : "", new Point(x, y + (left ? cellH / 2 : CaptionHeight / 2.0)), left, cells,
+                                  new Rect(x, y, w, h)));
+            if (down)
+            {
+                width = Math.Max(width, w);
+                height += h;
+                y += h;
+            }
+            else
+            {
+                width = x + w - S(6);
+                height = Math.Max(height, h);
+                x += w + S(18);
+            }
         }
+        return (placed, new Size(S(6) * 2 + width, S(5) * 2 + height));
+    }
+
+    public Size Size(IReadOnlyList<Gauge> gauges) => Place(gauges).Size;
+
+    /// <summary>The arrange mode as Draw sees it; null outside the mode. Provider and Key: the gauge being
+    /// dragged; Source: the caption of the source being dragged; Ghost: where the dragged cell's top-left
+    /// would be, in DIPs, before it is kept inside the window.</summary>
+    public sealed record Arranging(string? Provider, string? Key, string? Source, Point? Ghost);
+
+    public Arranging? Mode { get; set; }
+
+    public virtual void Draw(DrawingContext dc, IReadOnlyList<Gauge> gauges)
+    {
+        var (blocks, size) = Place(gauges);
+        var mode = Mode;
+        (Gauge Gauge, Rect Cell)? lifted = null;
+        foreach (var (caption, at, left, cells, _) in blocks)
+        {
+            TextW(dc, caption, at.X, at.Y, small, left ? theme.Text : theme.Dim);
+            var moving = mode is not null && caption.Length > 0 && caption == mode.Source;
+            if (mode is not null && caption.Length > 0 && !moving)
+                Outline(dc, CaptionBox(caption, at), dashes);
+            foreach (var (gauge, cell) in cells)
+            {
+                if (mode is not null && gauge.Key == mode.Key && gauge.Provider == mode.Provider)
+                {
+                    // the slot it would drop into
+                    dc.DrawRectangle(Brush(theme.Track), null, CellBox(cell));
+                    Outline(dc, CellBox(cell), Pen(theme.TickColor, Device));
+                    lifted = (gauge, cell);
+                    continue;
+                }
+                DrawCell(dc, cell.X, cell.Y, cell.Width, cell.Height, gauge);
+                if (mode is not null && !moving)
+                    Outline(dc, CellBox(cell), dashes);
+            }
+            if (moving)
+                Outline(dc, cells.Select(c => CellBox(c.Cell)).Aggregate(CaptionBox(caption, at), Rect.Union), Pen(theme.TickColor, Device));
+        }
+        if (lifted is not { } g || mode?.Ghost is not { } spot)
+            return;
+        // the ghost follows the pointer on a plate of the background, kept inside the window
+        var home = CellBox(g.Cell);
+        var plate = CellBox(new Rect(spot, g.Cell.Size));
+        var x = Px(Math.Max(0, Math.Min(plate.X, size.Width - plate.Width)));
+        var y = Px(Math.Max(0, Math.Min(plate.Y, size.Height - plate.Height)));
+        plate = new Rect(x, y, plate.Width, plate.Height);
+        dc.DrawRectangle(Brush(theme.Bg), null, plate);
+        Outline(dc, plate, Pen(theme.TickColor, Device));
+        DrawCell(dc, g.Cell.X + plate.X - home.X, g.Cell.Y + plate.Y - home.Y, g.Cell.Width, g.Cell.Height, g.Gauge);
+    }
+
+    // --- arrange mode ----------------------------------------------------
+    /// <summary>What a press takes in the arrange mode: a gauge, by its frame, with its cell; or a source,
+    /// by the band of its caption, with the first gauge of its block and Caption set.</summary>
+    public sealed record Hit(Gauge Gauge, Rect Cell, string? Caption);
+
+    /// <summary>Null over the margins and the gaps.</summary>
+    public Hit? HitTest(IReadOnlyList<Gauge> gauges, Point p)
+    {
+        var blocks = Place(gauges).Blocks;
+        foreach (var (gauge, cell) in blocks.SelectMany(b => b.Cells))
+            if (new Rect(cell.X - S(3), cell.Y, cell.Width + 2 * S(3), cell.Height).Contains(p))
+                return new Hit(gauge, cell, null);
+        foreach (var block in blocks.Where(b => b.Caption.Length > 0 && b.Cells.Count > 0))
+        {
+            var first = block.Cells[0].Cell;
+            // above the block: its width, a caption high; on the left: the caption column, a line high
+            var band = block.Left ? new Rect(block.Block.X, block.Block.Y, first.X - block.Block.X, first.Height)
+                : new Rect(block.Block.X, block.Block.Y, block.Block.Width, CaptionHeight);
+            if (band.Contains(p))
+                return new Hit(block.Cells[0].Gauge, band, block.Caption);
+        }
+        return null;
+    }
+
+    /// <summary>Where a dragged gauge goes: the index of its own source's cell nearest to p, wherever p is.</summary>
+    public int SlotOf(IReadOnlyList<Gauge> gauges, string provider, Point p)
+    {
+        static double Away(Rect r, Point p) =>
+            Math.Pow(Math.Max(0, Math.Max(r.Left - p.X, p.X - r.Right)), 2) + Math.Pow(Math.Max(0, Math.Max(r.Top - p.Y, p.Y - r.Bottom)), 2);
+        return Place(gauges).Blocks.SelectMany(b => b.Cells).Where(c => c.Gauge.Provider == provider)
+                            .Select((c, i) => (Distance: Away(c.Cell, p), Index: i)).DefaultIfEmpty().MinBy(c => c.Distance).Index;
+    }
+
+    /// <summary>Where a dragged source goes among the others: how many of their middles p has passed
+    /// along the flow, down in Stacked and Table, right in Side by side and One line.</summary>
+    public int SourceSlot(IReadOnlyList<Gauge> gauges, string caption, Point p)
+    {
+        var down = Arrange is "stack" or "table";
+        return Place(gauges).Blocks.Count(b => b.Caption != caption
+            && (down ? b.Block.Y + b.Block.Height / 2 < p.Y : b.Block.X + b.Block.Width / 2 < p.X));
+    }
+
+    /// <summary>A cell's frame: S(3) wider on each side, a device pixel short of the line above and below,
+    /// so the frames of two lines keep two pixels apart.</summary>
+    Rect CellBox(Rect cell) =>
+        new(new Point(Px(cell.X - S(3)), Px(cell.Y) + Device), new Point(Px(cell.Right + S(3)), Px(cell.Bottom) - Device));
+
+    Rect CaptionBox(string caption, Point at) =>
+        new(new Point(Px(at.X - S(3)), Px(at.Y - CaptionHeight / 2.0) + Device),
+            new Point(Px(at.X + Measure(caption, small) + S(3)), Px(at.Y + CaptionHeight / 2.0) - Device));
+
+    /// <summary>One device pixel inside the edges, four lines along the axes on pixel centers: a WPF
+    /// rectangle with a pen lands on other pixels.</summary>
+    void Outline(DrawingContext dc, Rect r, Pen pen)
+    {
+        var half = Device / 2;
+        dc.DrawLine(pen, new Point(r.Left, r.Top + half), new Point(r.Right, r.Top + half));
+        dc.DrawLine(pen, new Point(r.Left, r.Bottom - half), new Point(r.Right, r.Bottom - half));
+        dc.DrawLine(pen, new Point(r.Left + half, r.Top), new Point(r.Left + half, r.Bottom));
+        dc.DrawLine(pen, new Point(r.Right - half, r.Top), new Point(r.Right - half, r.Bottom));
     }
 
     // --- shared helpers --------------------------------------------------

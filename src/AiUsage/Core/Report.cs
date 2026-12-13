@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -13,16 +14,20 @@ namespace AlData.AiUsage.Core;
 ///
 /// Reads %USERPROFILE%\.claude\projects\*\*.jsonl and the subagents' logs in the folders of the
 /// sessions, read-only, and writes a single self-contained HTML report: the data is embedded in the
-/// page; date filters, sessions and recommendations are computed in the browser.</summary>
-public static class Report
+/// page; periods, the table, sessions and tips are computed in the browser.</summary>
+public static partial class Report
 {
+    /// <summary>Whole calendar days, today included.</summary>
     const int Days = 90;
-    static readonly string Logs = System.IO.Path.Combine(
+    /// <summary>How long Claude Code keeps its logs unless its settings say otherwise.</summary>
+    const int Retention = 30;
+    static readonly string Claude = System.IO.Path.Combine(
         Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".claude", "projects");
+        ".claude");
+    internal static readonly string Logs = System.IO.Path.Combine(Claude, "projects");
     /// <summary>What <see cref="Tokens"/> counts, as the page names it. A cache write is two kinds, for
     /// 5 minutes and for 1 hour: they are priced differently.</summary>
-    static readonly string[] Kinds = ["in", "out", "cw5m", "cw1h", "cr"];
+    internal static readonly string[] Kinds = ["in", "out", "cw5m", "cw1h", "cr"];
     const int Output = 1;
     static readonly Dictionary<string, (int Rank, string Field)> TitleRank = new()
     {
@@ -48,11 +53,9 @@ public static class Report
         public double[]? Price(long[] tokens, JsonObject usage) => Prices.Cost(model, day, tokens, usage);
     }
 
-    /// <summary>How the page opens. Setting is the setting itself, "auto", "on" or "off": a choice made on
-    /// the page holds until it changes. Shown is what it means now. Plan picks the words beside the check
-    /// box: "enterprise", "flat", or "" when it is not known. Budget is the plan's own, ready to show.</summary>
-    public sealed record CostView(string Setting = "auto", bool Shown = false, string Plan = "",
-                                  string? Budget = null, DateTimeOffset? Updated = null);
+    /// <summary>How the page opens until a choice is made on it. Shown: with the dollars. Plan picks the words
+    /// under the choice: "enterprise", "flat", or "" when it is not known. Budget is the plan's own, ready to show.</summary>
+    public sealed record CostView(bool Shown = false, string Plan = "", string? Budget = null, DateTimeOffset? Updated = null);
 
     sealed class KeyOrder : IComparer<(string, string, string, string, string)>
     {
@@ -70,31 +73,67 @@ public static class Report
     }
 
     /// <summary>Writes the report into <paramref name="dir"/> and returns its path. The dollars are always
-    /// in it; <paramref name="costs"/> says whether the page opens with them, null is without.</summary>
-    public static string Build(string dir, CostView? costs = null)
+    /// in it; <paramref name="costs"/> says whether the page opens with them, null is without.
+    ///
+    /// Days older than the logs come from <see cref="History"/>. <paramref name="keep"/>: the days just read are
+    /// saved into it too, and the first save reads logs of any age; without it the history is only read.</summary>
+    public static string Build(string dir, CostView? costs, bool keep)
     {
-        var (rows, titles, prices) = Collect();
+        var window = DateTime.Today.AddDays(1 - Days);
+        // only whether there is a file: reading it before the logs would slow down their reading
+        var first = keep && !File.Exists(History.PathName);
+        var (rows, titles, prices) = Collect(first ? null : window);
+        var store = keep ? History.Save(rows, first ? null : window) : History.Read();
+        var (data, older, complete) = History.Join(rows, store, window, Since());
+        var sessions = new HashSet<string>();
+        // a day from the history brings sessions and models of its own
+        foreach (var row in data.OfType<JsonObject>())
+        {
+            sessions.Add(Json.AsString(row["s"]) ?? "");
+            if (row["c"] is not null && Json.AsString(row["m"]) is { } model && !prices.ContainsKey(model) && Prices.History(model) is { } price)
+                prices[model] = price;
+        }
+        var named = new JsonObject();
+        foreach (var (sid, text) in titles)
+            if (sessions.Contains(sid))
+                named[sid] = Json.AsString(text);
+        var kept = Kept();
+        kept["complete"] = complete;
+        kept["history"] = older;
         Directory.CreateDirectory(dir);
         var path = System.IO.Path.Combine(dir, FileName);
-        File.WriteAllText(path, Render(rows, titles, costs ?? new CostView(), prices));
+        File.WriteAllText(path, Render(data, named, costs ?? new CostView(), prices, kept));
         return path;
     }
 
-    /// <summary>Rows (day, session, agent, project, model) with token counts and dollars, plus session
-    /// titles and the prices of the models in the rows. A model without a price has no dollars.
+    /// <summary>Rows (day, session, agent, project, model) with token counts and dollars, from the first second
+    /// of <paramref name="from"/>, local time, or of any age when null; plus the titles of the sessions in the
+    /// logs read and the prices of the models in the rows. A model without a price has no dollars.
     ///
     /// A reply is logged several times while it streams, so it is counted by id, with the tokens of
     /// the row that has the most output: the early ones are unfinished. The agent is the type of the
     /// subagent; the main conversation has none. Title: a custom one (customTitle) beats a generated
-    /// one (aiTitle); otherwise the start of the last prompt.</summary>
-    public static (JsonArray Rows, JsonObject Titles, JsonObject Prices) Collect(int days = Days)
+    /// one (aiTitle); otherwise the start of the last prompt. The project is the one the session was
+    /// started in, see <see cref="Project"/>, wherever it went later, and a subagent's is its session's.</summary>
+    public static (JsonArray Rows, JsonObject Titles, JsonObject Prices) Collect(DateTime? from)
     {
         var seen = new Dictionary<(string?, string?), (Cell Cell, long[] Tokens, double[]? Dollars)>();
+        // a reply begun before the cutoff belongs to that earlier day, also with the lines it streams after it
+        var dropped = new HashSet<(string?, string?)>();
         var titles = new Dictionary<string, (int Rank, string Text)>();
         var cells = new SortedDictionary<(string Day, string Session, string Agent, string Project, string Model), Cell>(new KeyOrder());
-        var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - days * 86400L;
-        foreach (var (path, owner, isAgent) in Files())
+        var cutoff = from is { } first ? new DateTimeOffset(first.Date).ToUnixTimeSeconds() : long.MinValue;
+        var started = new Dictionary<string, string?>();
+        string? Start(string log)
         {
+            if (!started.TryGetValue(log, out var cwd))
+                started[log] = cwd = FirstCwd(log);
+            return cwd;
+        }
+        foreach (var (path, owner, log) in Files())
+        {
+            var isAgent = path != log;
+            string? project = null;
             foreach (var line in Lines(path, cutoff))
             {
                 if (!line.AsSpan().ContainsAny(Names) || Json.Parse(line) is not JsonObject row)
@@ -123,17 +162,24 @@ public static class Report
                     seen[key] = (known.Cell, tokens, final);
                     continue;
                 }
-                if (!DateTimeOffset.TryParse(Json.AsString(row["timestamp"]), CultureInfo.InvariantCulture,
-                                             DateTimeStyles.AssumeLocal, out var when))
+                if (dropped.Contains(key)
+                    || !DateTimeOffset.TryParse(Json.AsString(row["timestamp"]), CultureInfo.InvariantCulture,
+                                                DateTimeStyles.AssumeLocal, out var when))
                     continue;
                 var stamp = when.ToUnixTimeSeconds();
                 if (stamp < cutoff)
+                {
+                    if (key != (null, null))
+                        dropped.Add(key);
                     continue;
+                }
                 var session = Json.AsString(row["sessionId"]) is { Length: > 0 } id ? id : owner;
                 var model = Json.AsString(message["model"]) is { Length: > 0 } name ? name : "?";
                 var day = when.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 var agent = !isAgent ? "" : Json.AsString(row["attributionAgent"]) is { Length: > 0 } type ? type : "unknown";
-                var cellKey = (day, session, agent, Project(Json.AsString(row["cwd"])), model);
+                // A subagent without the log of its session goes where it was started itself.
+                project ??= Project(Start(log) ?? (isAgent ? FirstCwd(path) : null));
+                var cellKey = (day, session, agent, project, model);
                 if (!cells.TryGetValue(cellKey, out var cell))
                     cells[cellKey] = cell = new Cell(day, model);
                 cell.Count++;
@@ -149,7 +195,6 @@ public static class Report
         }
         var rows = new JsonArray();
         var prices = new JsonObject();
-        var used = new HashSet<string>();
         foreach (var ((day, session, agent, project, model), cell) in cells)
         {
             var row = new JsonObject { ["d"] = day, ["s"] = session, ["p"] = project, ["m"] = model, ["n"] = cell.Count, ["t"] = cell.Last };
@@ -164,25 +209,24 @@ public static class Report
                 prices[model] ??= Prices.History(model);
             }
             rows.Add(row);
-            used.Add(session);
         }
         var named = new JsonObject();
         foreach (var (sid, (_, text)) in titles)
-            if (used.Contains(sid))
-                named[sid] = text;
+            named[sid] = text;
         return (rows, named, prices);
     }
 
     /// <summary>The logs of the sessions, then those of their subagents, at any depth below
-    /// &lt;session&gt;\subagents, each with the session it belongs to. Claude Code deletes old folders
-    /// itself: one that is gone by the time it is listed takes only itself out of the report.</summary>
-    static IEnumerable<(string Path, string Session, bool IsAgent)> Files()
+    /// &lt;session&gt;\subagents, each with the session it belongs to and that session's own log, which
+    /// may be gone. Claude Code deletes old folders itself: one that is gone by the time it is listed
+    /// takes only itself out of the report.</summary>
+    static IEnumerable<(string Path, string Session, string Log)> Files()
     {
         var deep = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
         var projects = Listing(() => Directory.EnumerateDirectories(Logs));
         foreach (var project in projects)
             foreach (var path in Listing(() => Directory.EnumerateFiles(project, "*.jsonl")))
-                yield return (path, System.IO.Path.GetFileNameWithoutExtension(path), false);
+                yield return (path, System.IO.Path.GetFileNameWithoutExtension(path), path);
         foreach (var project in projects)
             foreach (var session in Listing(() => Directory.EnumerateDirectories(project)))
             {
@@ -190,7 +234,7 @@ public static class Report
                 if (!Directory.Exists(folder))
                     continue;
                 foreach (var path in Listing(() => Directory.EnumerateFiles(folder, "*.jsonl", deep)))
-                    yield return (path, System.IO.Path.GetFileName(session), true);
+                    yield return (path, System.IO.Path.GetFileName(session), session + ".jsonl");
             }
     }
 
@@ -252,28 +296,64 @@ public static class Report
                 Math.Max(0, Count(usage["cache_creation_input_tokens"]) - hour), hour, Count(usage["cache_read_input_tokens"])];
     }
 
-    /// <summary>The last folder of the working directory, as the report groups by it.</summary>
+    /// <summary>The working directory of the first line of a log that has one, at any age: where its
+    /// session was started. Null without one, or without the log; "" when it is there but unreadable.</summary>
+    static string? FirstCwd(string path)
+    {
+        foreach (var line in Lines(path, long.MinValue))
+            if (line.Contains("\"cwd\"", StringComparison.Ordinal) && Json.Parse(line) is JsonObject row && row.ContainsKey("cwd"))
+                return Json.AsString(row["cwd"]) ?? "";
+        return null;
+    }
+
+    /// <summary>The last folder of the directory a session was started in, as the report groups by it. A
+    /// worktree of Claude Code, &lt;repo&gt;\.claude\worktrees\&lt;name&gt;, counts as its repository.</summary>
     static string Project(string? cwd)
     {
         if (string.IsNullOrEmpty(cwd))
             return "?";
-        var name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(cwd));
+        var name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(Worktree().Replace(cwd, "")));
         return name.Length > 0 ? name : "?";
     }
 
+    [GeneratedRegex(@"[\\/]\.claude[\\/]worktrees[\\/].*\z", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex Worktree();
+
+    /// <summary>From which day the logs are complete, for the page to say so. Claude Code deletes a session's
+    /// logs after cleanupPeriodDays in its settings, 30 by default, but keeps those of Claude Desktop: the
+    /// days before are too low, not empty. A longer setting keeps nothing that was deleted before it was
+    /// set, and when that was nobody knows, so the boundary never goes back further than the default.
+    /// Only that number is read from the file.</summary>
+    public static JsonObject Kept()
+    {
+        var days = Retained();
+        return new JsonObject { ["since"] = History.Text(Since(days)), ["days"] = days, ["raised"] = days > Retention };
+    }
+
+    /// <summary>cleanupPeriodDays, the default without a number of at least 1.</summary>
+    static int Retained()
+    {
+        var node = Json.ReadObject(System.IO.Path.Combine(Claude, "settings.json"))?["cleanupPeriodDays"];
+        return node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && Json.AsDouble(value) is >= 1.0 and var set
+            ? (int)Math.Min(Math.Floor(set), int.MaxValue) : Retention;
+    }
+
+    /// <summary>The first day the logs are complete, as <see cref="Kept"/> says.</summary>
+    internal static DateTime Since(int? days = null) => DateTime.Today.AddDays(1 - Math.Min(days ?? Retained(), Retention));
+
     /// <summary>The page with the data in it. The default encoder escapes &lt; and non-ASCII, so no
     /// value can close the script element. Filled in one pass, by a function: a title may itself hold
-    /// "__TITLES__" or "$1".</summary>
-    public static string Render(JsonArray rows, JsonObject titles, CostView costs, JsonObject prices)
+    /// "__TITLES__" or "$1". <paramref name="kept"/> is <see cref="Kept"/>, the boundary of complete days.</summary>
+    public static string Render(JsonArray rows, JsonObject titles, CostView costs, JsonObject prices, JsonObject kept)
     {
         var cost = new JsonObject
         {
-            ["set"] = costs.Setting, ["on"] = costs.Shown, ["plan"] = costs.Plan, ["asOf"] = Prices.AsOf,
+            ["on"] = costs.Shown, ["plan"] = costs.Plan, ["asOf"] = Prices.AsOf,
             ["budget"] = costs.Budget, ["updated"] = costs.Updated?.ToUnixTimeSeconds(),
         };
         var slots = new Dictionary<string, JsonNode>
         {
-            ["__DATA__"] = rows, ["__TITLES__"] = titles, ["__COST__"] = cost, ["__PRICES__"] = prices,
+            ["__DATA__"] = rows, ["__TITLES__"] = titles, ["__COST__"] = cost, ["__PRICES__"] = prices, ["__LOGS__"] = kept,
         };
         using var stream = typeof(Report).Assembly.GetManifestResourceStream("Report.html")!;
         using var reader = new StreamReader(stream);

@@ -7,6 +7,54 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
+### Added
+
+- **Gemini source**: a third source for Antigravity CLI quota, off by default. Turn it on in the
+  Sources menu; the widget runs the local `agy usage --json` and shows each limit window as a gauge
+  (`Gemini 7d`). It needs `agy` installed and signed in; `agy` makes the Google call, the widget does
+  not.
+- **The usage report is a dashboard**: the total for the period with a chart by day in the colors
+  of the models, and the change against the period before; tiles, tips, models, projects and
+  subagents; and Your table, a table of your own: rows and columns by month, week, day, project,
+  model, agent or session, sorted by any header. Periods: Today, 7 days, 30 days, This month,
+  Last month, 90 days or any dates, with arrows to the period before and after. Colors: Green,
+  Blue or Warm; light or dark follows Windows. The browser remembers what you pick.
+- **Arrangement**, under Appearance: how the sources stand when there are several. Stacked, one
+  under another as before; Side by side; Table, a row per source with its name on the left and the
+  columns lined up; or One line, everything in a single row. Lines still sets how many lines each source takes;
+  in Table and One line its "Auto" is one.
+- **Arrange gauges…**, under Arrangement: drag the gauges into the order you like within their
+  source, and the sources by their names. The tooltip and the tray icon's tooltip follow the same order, and
+  it stays after a restart or a change of account. Reset order brings back the usual one.
+- **Show, on the report page**: Tokens, Tokens + estimated costs, or Estimated costs, where the
+  whole page is in dollars and goes by them. Dollars are still an estimate by API list prices,
+  not a bill.
+- **Complete days**: Claude Code deletes old logs, so older days in the report are too low rather
+  than empty. The report says under the chart from which day, and compares with the period before
+  only when that period is complete.
+- **Usage history**: the widget saves the daily totals of the usage report on this PC, once a day
+  and each time you build the report, so the days Claude Code deletes from its logs stay in the
+  report, complete. After days with the widget off, the next save fills in every day it missed.
+  The periods, Your table and the chart go back as far as the saved days, with All time among the
+  periods and a chart by week for periods over 92 days. No session titles, prompts or replies are
+  saved. The config key is `report_history`; delete `history.json` to forget.
+
+### Changed
+
+- **"API cost estimate" is gone from the menu**: what the report shows is picked on the page,
+  under Show. The `report_cost` key still says how the page opens until you pick there.
+- **The usage report covers 90 whole days**, today included; the oldest one is no longer cut at
+  the hour the report was built.
+
+### Fixed
+
+- **Projects in the usage report**: a session that moved into a subfolder or another repository,
+  or worked in a worktree, was split into many projects. A project is now the folder the session
+  was started in, a worktree counts as its repository, and a subagent belongs to the project of
+  its session.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added
