@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-15
+
 ### Added
 
 - **An alert at 100 %**: Threshold alerts now also tell you when a limit is used up, not only at 50,
