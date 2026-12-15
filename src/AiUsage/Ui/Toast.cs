@@ -20,6 +20,9 @@ internal sealed class Toasts(Func<IntPtr> current)
     const double FadeStep = 0.08;
     /// <summary>Between two toasts, and between a toast and the widget.</summary>
     const double Gap = 6;
+    /// <summary>Claude gives the reset of one and the same window a little differently at every refresh, some of the
+    /// time on the other side of the second; a reset that moved by less than this is the same cycle.</summary>
+    static readonly TimeSpan SameReset = TimeSpan.FromMinutes(1);
 
     readonly Dictionary<string, (DateTimeOffset? Cycle, double Fired)> fired = [];
     readonly List<ToastWindow> windows = [];
@@ -37,10 +40,10 @@ internal sealed class Toasts(Func<IntPtr> current)
             var top = crossed[^1];
             var slot = $"{gauge.Provider}:{gauge.Account}:{gauge.Key}";
             var (cycle, done) = fired.TryGetValue(slot, out var seen) ? seen : (gauge.ResetsAt, 0);
-            if (cycle != gauge.ResetsAt)
+            if (cycle is { } was && gauge.ResetsAt is { } next ? (next - was).Duration() >= SameReset : cycle != gauge.ResetsAt)
                 done = 0;   // a new cycle: the thresholds apply again
             if (top > done)
-                Show($"{i18n.GaugeLabel(gauge)}: {pct}%", Accent(gauge, theme, byPace), theme.Text);
+                Show($"{gauge.Source} {i18n.GaugeLabel(gauge)}: {pct}%".Trim(), Accent(gauge, theme, byPace), theme.Text);
             fired[slot] = (gauge.ResetsAt, Math.Max(done, top));
         }
     }
@@ -48,8 +51,8 @@ internal sealed class Toasts(Func<IntPtr> current)
     /// <summary>The gauge color, by forecast when the widget colors by pace.</summary>
     static Color Accent(Gauge gauge, Theme theme, bool byPace)
     {
-        if (byPace && Model.Pace(gauge) is { } forecast)
-            return Model.LevelColor(forecast.Projected, theme.PaceLevels.Count > 0 ? theme.PaceLevels : theme.Levels, theme.Dim);
+        if (byPace && Model.PaceColor(gauge, theme.PaceLevels.Count > 0 ? theme.PaceLevels : theme.Levels) is { } color)
+            return color;
         return Model.LevelColor(gauge.Value, theme.Levels, theme.Dim);
     }
 

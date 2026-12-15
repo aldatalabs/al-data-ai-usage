@@ -125,7 +125,7 @@ are red by themselves; the limit signal stays on the % and the pace tick.
 After the percentage there is a dot colored **by the projection**: green — it
 will last until reset, yellow — just barely, red — it will run out earlier.
 Hollow while there is no projection yet: the window has just started and the
-pace is noise.
+pace is noise. A limit at 100 % is always red.
 
 It does not depend on the color mode, so even with `color_mode: usage` you can
 see how things will end.
@@ -141,7 +141,8 @@ Two modes, switched in the menu ("Bar color") or with the `color_mode` key.
 
 `pace` answers the question "will it last": green — it will, yellow — just
 barely, red — it runs out before the reset. If there is no projection yet (the
-window has just started), the color falls back to `usage`.
+window has just started), the color falls back to `usage`. A limit at 100 % is
+red until it resets, whatever the projection.
 
 ## Pace marker
 
@@ -247,7 +248,8 @@ through the menu.
 Useful keys: `language` (`system` by default: the Windows display language, or a code such as
 `uk`), `scale` (1.25 for large screens),
 `refresh_seconds` (minimum 60), `theme.levels` (color thresholds),
-`toasts.thresholds`, `report_cost` (whether the usage report opens with dollars until you pick on
+`toasts.thresholds` (the percentages that bring up an alert, each once until the limit resets; 100 is
+always among them unless the list is empty), `report_cost` (whether the usage report opens with dollars until you pick on
 the page: `auto`, `on` or `off`, see [Estimated costs](#estimated-costs)), `report_history`
 (`false`: the widget no longer saves the daily totals of the report, see
 [Complete days](#complete-days)).
