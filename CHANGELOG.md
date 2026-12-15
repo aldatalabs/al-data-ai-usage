@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-15
+
+### Fixed
+
+- **Codex gauges are up to date**: the widget now asks Codex itself for the limits at every refresh
+  (it runs the installed `codex app-server`; the Codex app, the VS Code extension or the CLI will
+  do). Before, it knew only what Codex had written to its log at its last reply on this PC, so a
+  limit used up elsewhere could stay at 93 %. The log is still read when Codex does not answer.
+
 ## [1.2.0] - 2026-12-13
 
 ### Added
