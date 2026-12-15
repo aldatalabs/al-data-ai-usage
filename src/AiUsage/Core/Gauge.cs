@@ -21,6 +21,8 @@ public sealed class Gauge
     public string Detail { get; init; } = "";
     /// <summary>Opaque id of the account the numbers belong to.</summary>
     public string Account { get; set; } = "";
+    /// <summary>The time the number was true, set only when the source has failed since.</summary>
+    public DateTimeOffset? AsOf { get; set; }
 }
 
 /// <summary>Projection: Elapsed is how much of the window has passed, Projected the level at reset.</summary>
@@ -31,26 +33,32 @@ public sealed record Pace(double Elapsed, double Projected, DateTimeOffset? Exha
 }
 
 /// <summary>A provider failure, ready for i18n: Code and Params pick the translation, Message is
-/// the English fallback.</summary>
-public sealed record Failure(string? Provider, string Message, string? Code = null,
+/// the English fallback. Source is the name the user knows the provider by.</summary>
+public sealed record Failure(string? Source, string Message, string? Code = null,
                              IReadOnlyDictionary<string, object?>? Params = null, string Kind = "error");
 
-/// <summary>Provider failure. RetryAfter is how many seconds to leave the source alone.</summary>
+/// <summary>Provider failure. RetryAfter is how many seconds to leave the source alone. Found is what the provider
+/// knows from elsewhere although the source did not answer, and the time it was true.</summary>
 public sealed class ProviderError : Exception
 {
     public ProviderError(string message, string? code = null, int? retryAfter = null, string kind = "error",
-                         IReadOnlyDictionary<string, object?>? parameters = null) : base(message)
+                         IReadOnlyDictionary<string, object?>? parameters = null, List<Gauge>? found = null,
+                         DateTimeOffset? foundAt = null) : base(message)
     {
         Code = code;
         RetryAfter = retryAfter;
         Kind = kind;
         Params = parameters ?? new Dictionary<string, object?>();
+        Found = found ?? [];
+        FoundAt = foundAt;
     }
 
     public string? Code { get; }
     public int? RetryAfter { get; }
     public string Kind { get; }
     public IReadOnlyDictionary<string, object?> Params { get; }
+    public List<Gauge> Found { get; }
+    public DateTimeOffset? FoundAt { get; }
 
-    public Failure ToFailure(string? provider) => new(provider, Message, Code, Params, Kind);
+    public Failure ToFailure(string? source) => new(source, Message, Code, Params, Kind);
 }

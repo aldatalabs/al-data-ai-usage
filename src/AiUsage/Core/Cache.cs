@@ -1,23 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 
 namespace AlData.AiUsage.Core;
 
-/// <summary>Cache of the last successful data. Lets the widget show numbers right after a restart
+/// <summary>Cache of the last known data. Lets the widget show numbers right after a restart
 /// instead of an error: /usage returns 429 after a few requests and keeps it up for hours.
-/// The format is the one the Tk prototype wrote, so an upgrade keeps the numbers and the pause.</summary>
+/// Up to 1.2.2 the times were one pair for all sources, at the top of the file; such a file still
+/// keeps the numbers and the pause.</summary>
 public static class Cache
 {
     public static string PathName => Path.Combine(AppPaths.UserDir, "cache.json");
 
-    /// <summary>Gauges, when they were fetched, and the time before which the source must not be queried.</summary>
-    public static (List<Gauge> Gauges, DateTimeOffset? FetchedAt, DateTimeOffset? NextAllowedAt) Load()
+    /// <summary>The state of every provider named, empty for one the cache does not know.</summary>
+    public static Dictionary<string, SourceState> Load(IEnumerable<string> providers)
     {
-        var gauges = new List<Gauge>();
+        var states = providers.ToDictionary(name => name, name => new SourceState(name));
         if (Json.ReadObject(PathName) is not { } data)
-            return (gauges, null, null);
+            return states;
+        var gauges = new List<Gauge>();
         if (data["gauges"] is JsonArray items)
         {
             foreach (var node in items)
@@ -40,13 +43,46 @@ public static class Cache
                 });
             }
         }
-        return (gauges, Model.ParseIso(data["fetched_at"]), Model.ParseIso(data["next_allowed_at"]));
+        foreach (var (name, state) in states)
+        {
+            var times = data.Obj("sources").Obj(name) ?? data;
+            var own = gauges.Where(g => g.Provider == name).ToList();
+            state.Restore(own, own.Count > 0 ? Model.ParseIso(times["fetched_at"]) : null,
+                          Model.ParseIso(times["next_allowed_at"]), LoadFailure(times.Obj("failure")));
+        }
+        return states;
     }
 
-    public static void Save(IEnumerable<Gauge> gauges, DateTimeOffset? fetchedAt = null, DateTimeOffset? nextAllowedAt = null)
+    static Failure? LoadFailure(JsonObject? data) =>
+        data is null ? null
+        : new Failure(Json.AsString(data["source"]), data.Str("message", ""), Json.AsString(data["code"]),
+                      (data.Obj("params") ?? new JsonObject()).ToDictionary(p => p.Key, p => (object?)p.Value?.ToString()));
+
+    static JsonObject? SaveFailure(Failure? failure) =>
+        failure is null ? null : new JsonObject
+        {
+            ["source"] = failure.Source,
+            ["message"] = failure.Message,
+            ["code"] = failure.Code,
+            ["params"] = new JsonObject((failure.Params ?? new Dictionary<string, object?>())
+                .Select(p => KeyValuePair.Create(p.Key, (JsonNode?)JsonValue.Create(p.Value?.ToString())))),
+        };
+
+    /// <summary>The pause has to survive a restart, otherwise every launch hits the rate limit again.</summary>
+    public static void Save(IReadOnlyCollection<SourceState> states)
     {
+        var sources = new JsonObject();
+        foreach (var state in states)
+        {
+            sources[state.Provider] = new JsonObject
+            {
+                ["fetched_at"] = state.FetchedAt is { } f ? Model.ToIso(f) : null,
+                ["next_allowed_at"] = state.NextAllowedAt is { } n ? Model.ToIso(n) : null,
+                ["failure"] = SaveFailure(state.Failure),
+            };
+        }
         var list = new JsonArray();
-        foreach (var g in gauges)
+        foreach (var g in states.SelectMany(s => s.Gauges))
         {
             list.Add(new JsonObject
             {
@@ -64,8 +100,7 @@ public static class Cache
         }
         var payload = new JsonObject
         {
-            ["fetched_at"] = Model.ToIso(fetchedAt ?? DateTimeOffset.UtcNow),
-            ["next_allowed_at"] = nextAllowedAt is { } n ? Model.ToIso(n) : null,
+            ["sources"] = sources,
             ["gauges"] = list,
         };
         try
@@ -76,12 +111,5 @@ public static class Cache
         {
             // the cache is a convenience, not a critical path
         }
-    }
-
-    /// <summary>The pause has to survive a restart, otherwise every launch hits the rate limit again.</summary>
-    public static void SetPause(int seconds)
-    {
-        var (gauges, fetchedAt, _) = Load();
-        Save(gauges, fetchedAt, DateTimeOffset.UtcNow.AddSeconds(seconds));
     }
 }

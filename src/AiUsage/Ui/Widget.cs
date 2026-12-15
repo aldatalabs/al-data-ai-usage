@@ -32,9 +32,8 @@ public sealed partial class Widget
     readonly Refresher refresher;
     readonly Toasts toasts;
     readonly Tooltip tooltip;
-    List<Gauge> gauges;
-    DateTimeOffset? updatedAt, pausedUntil;
-    List<Failure> failures = [];
+    /// <summary>By provider, every built-in one, switched on or not.</summary>
+    readonly Dictionary<string, SourceState> states;
     Theme theme;
     Layout layout;
     Tray? tray;
@@ -49,7 +48,7 @@ public sealed partial class Widget
         window = new WidgetWindow(cfg.Flag("transparent", false));
         i18n = new I18n(cfg.Str("language", I18n.SystemCode));
         providers = ProviderRegistry.LoadAll(cfg);
-        (gauges, updatedAt, pausedUntil) = Cache.Load();
+        states = Cache.Load(ProviderRegistry.Names);
         AdoptLegacyHidden();
         DropForeignCache();
         theme = MakeTheme();
@@ -58,7 +57,7 @@ public sealed partial class Widget
         toasts = new Toasts(() => window.Handle);
         tooltip = new Tooltip(() => window, TooltipText, () => theme);
         refresher = new Refresher(providers, Interval,
-                                  result => window.Dispatcher.InvokeAsync(() => OnFetched(result)));
+                                  results => window.Dispatcher.InvokeAsync(() => OnFetched(results)));
     }
 
     public void Start()
@@ -71,7 +70,7 @@ public sealed partial class Widget
         Every(TickEvery, Tick);
         Every(TopEvery, KeepOnTop);
         Every(ShuffleEvery, ShuffleTick);
-        refresher.Start(InitialDelay());
+        refresher.Start(states.Values);
     }
 
     /// <summary>What the widget asks of its window; again for each window that replaces it.</summary>
@@ -158,17 +157,46 @@ public sealed partial class Widget
         return list is JsonArray items ? items.Select(Json.AsString).OfType<string>().ToHashSet() : [];
     }
 
+    /// <summary>The sources that are switched on, in the order of the config.</summary>
+    IEnumerable<SourceState> Sources => providers.Select(p => StateOf(p.Name));
+
+    /// <summary>A provider the config names but the widget does not have gets a state too, for its error.</summary>
+    SourceState StateOf(string provider)
+    {
+        if (!states.TryGetValue(provider, out var state))
+            states[provider] = state = new SourceState(provider);
+        return state;
+    }
+
+    List<Gauge> Gauges => Sources.SelectMany(s => s.Gauges).ToList();
+
     /// <summary>Gauges in the order the user dragged them into. The data and the cache keep the order of
     /// the fetch: without the lists, and after Reset order, that is the order.</summary>
     List<Gauge> Ordered =>
-        Order.Apply(gauges, cfg.Strings("source_order"), provider => cfg.Obj("providers").Obj(provider).Strings("order"));
+        Order.Apply(Gauges, cfg.Strings("source_order"), provider => cfg.Obj("providers").Obj(provider).Strings("order"));
 
     /// <summary>Gauges minus the ones hidden via check marks in the sources menu.</summary>
     List<Gauge> Visible => Ordered.Where(g => !HiddenKeys(g.Provider, g.Account).Contains(g.Key)).ToList();
 
-    List<string> Errors => failures.Select(i18n.Error).Concat(localErrors).ToList();
+    List<string> Errors => Sources.Select(s => Error(s)).OfType<string>().Concat(localErrors).ToList();
 
-    bool IsStale => updatedAt is { } at && (DateTimeOffset.UtcNow - at).TotalSeconds > Interval * StaleFactor;
+    /// <summary>What is wrong with a source, null when nothing is. In a pause the minutes are the ones left.</summary>
+    string? Error(SourceState state, bool named = true)
+    {
+        if (state.Failure is not { } failure)
+            return null;
+        if (!named)
+            failure = failure with { Source = null };
+        if (state.NextAllowedAt is { } until)
+            failure = failure with
+            {
+                Params = new Dictionary<string, object?>(failure.Params ?? new Dictionary<string, object?>())
+                {
+                    ["minutes"] = Math.Max(1, (int)Math.Ceiling((until - DateTimeOffset.UtcNow).TotalMinutes)),
+                },
+            };
+        return i18n.Error(failure);
+    }
 
     /// <summary>Check marks made before gauges carried an account belong to the account that was
     /// cached with them. One-time move into hidden_by_account; the old list stays for gauges
@@ -181,7 +209,7 @@ public sealed partial class Widget
         {
             if (node is not JsonObject settings || !Json.Truthy(settings["hidden"]) || settings.ContainsKey("hidden_by_account"))
                 continue;
-            var accounts = gauges.Where(g => g.Provider == provider && g.Account != "").Select(g => g.Account).ToHashSet();
+            var accounts = StateOf(provider).Gauges.Where(g => g.Account != "").Select(g => g.Account).ToHashSet();
             if (accounts.Count == 0 && current.TryGetValue(provider, out var signedIn) && signedIn != "")
                 accounts = [signedIn];   // an old cache: the marks were made under the signed-in account
             if (accounts.Count != 1)
@@ -197,49 +225,26 @@ public sealed partial class Widget
     /// the widget was down. Without them the first fetch happens right away.</summary>
     void DropForeignCache()
     {
-        var current = ProviderRegistry.Accounts(providers);
-        var kept = gauges.Where(g => !current.TryGetValue(g.Provider, out var account) || g.Account == account).ToList();
-        if (kept.Count == gauges.Count)
-            return;
-        gauges = kept;
-        updatedAt = null;
-        pausedUntil = null;   // a new account means a new token and a fresh rate-limit window
+        foreach (var (provider, account) in ProviderRegistry.Accounts(providers))
+            if (StateOf(provider).KeepAccount(account))
+                states[provider] = new SourceState(provider);   // a new token too, and a fresh rate-limit window
     }
 
-    /// <summary>A restart must not cost a request: honor both cache freshness and the pause.</summary>
-    int InitialDelay()
+    void OnFetched(List<FetchResult> results)
     {
-        if (gauges.Count > 0 && gauges.Any(g => g.Provider == ""))
-            return 0;   // old-format cache: source check marks don't work without the provider
-        var now = DateTimeOffset.UtcNow;
-        double delay = 0;
-        if (updatedAt is { } at)
-            delay = Interval - (now - at).TotalSeconds;
-        if (pausedUntil is { } until)
-            delay = Math.Max(delay, (until - now).TotalSeconds);
-        return (int)Math.Max(0, delay);
-    }
-
-    void OnFetched(FetchResult result)
-    {
-        if (result.Gauges.Count > 0)
-        {
-            gauges = result.Gauges;
-            updatedAt = DateTimeOffset.UtcNow;
-            pausedUntil = null;
-            Cache.Save(gauges, updatedAt);
-            CheckToasts();
-        }
-        if (result.RetryAfter is { } retry && result.Gauges.Count == 0)
-            Cache.SetPause(retry);
-        failures = result.Failures;
+        // one switched off while it was being asked stays off
+        var arrived = results.Where(r => providers.Any(p => p.Name == r.Provider) && StateOf(r.Provider).Take(r))
+                             .Select(r => r.Provider).ToHashSet();
+        Cache.Save(states.Values);
+        CheckToasts(arrived);
         Redraw();
         UpdateTray();
     }
 
     public void RefreshNow() => refresher.Wake();
 
-    void CheckToasts()
+    /// <summary>For the sources that have just brought numbers: the ones a source left behind tell nothing new.</summary>
+    void CheckToasts(HashSet<string> arrived)
     {
         var settings = cfg.Obj("toasts");
         if (!settings.Flag("enabled", true))
@@ -248,14 +253,15 @@ public sealed partial class Widget
         // not in the defaults: a config saved by an earlier version has its own copy of the list, without it
         if (thresholds.Count > 0)
             thresholds.Add(100);
-        toasts.Check(Visible, thresholds.Order().ToList(), theme, i18n, cfg.Str("color_mode", "pace") == "pace");
+        toasts.Check(Visible.Where(g => arrived.Contains(g.Provider)), thresholds.Order().ToList(), theme, i18n,
+                     cfg.Str("color_mode", "pace") == "pace");
     }
 
     /// <summary>Reset timers keep ticking between requests.</summary>
     void Tick()
     {
         FollowSystemTheme();
-        if (gauges.Count > 0)
+        if (Gauges.Count > 0)
             Redraw();
         SaveHistory();
     }
@@ -381,14 +387,26 @@ public sealed partial class Widget
                 value += $" ({gauge.Detail})";
             lines.Add($"{label.PadRight(width)}  {value,4}  {tail}");
         }
-        if (updatedAt is { } at)
+        if (Sources.Where(s => s.Failure is null).Max(s => s.FetchedAt) is { } at)
         {
             var line = $"{i18n.T("tip.updated")} {Clock(at, "HH:mm:ss")}";
-            if (IsStale)
+            if ((DateTimeOffset.UtcNow - at).TotalSeconds > Interval * StaleFactor)
                 line += $" · {i18n.T("tip.stale")}";
             lines.Add(line);
         }
-        lines.AddRange(Errors);
+        foreach (var state in Sources)
+        {
+            if (state.Gauges.Count > 0 && state.FetchedAt is { } then && Error(state, named: false) is { } reason)
+            {
+                var since = Clock(then, then.ToLocalTime().Date == DateTime.Today ? "HH:mm" : "dd.MM HH:mm");
+                lines.Add($"⚠ {state.Failure?.Source}: {i18n.T("tip.last", ("time", since))} · {reason}");
+            }
+            else if (Error(state) is { } error)
+            {
+                lines.Add(error);
+            }
+        }
+        lines.AddRange(localErrors);
         if (lines.Count == 0)
             lines.Add(i18n.T("status.no_data"));
         return string.Join("\n", lines);
@@ -420,7 +438,9 @@ public sealed partial class Widget
         var known = Visible.Where(g => g.Value is not null).ToList();
         var worst = known.OrderByDescending(g => g.Value).FirstOrDefault();
         var color = Model.LevelColor(worst?.Value, theme.Levels, theme.Dim);
-        var tip = string.Join(" · ", known.Select(g => $"{g.Source} {i18n.GaugeLabel(g)} {Model.Percent(g)}%".Trim()));
+        var failed = new HashSet<string>();   // one sign per source: the text has 127 characters at most
+        var tip = string.Join(" · ", known.Select(g =>
+            $"{(g.AsOf is not null && failed.Add(g.Provider) ? "⚠ " : "")}{g.Source} {i18n.GaugeLabel(g)} {Model.Percent(g)}%".Trim()));
         tray.Update(worst?.Value, color, tip.Length > 0 ? tip : "al-data-ai-usage");
     }
 

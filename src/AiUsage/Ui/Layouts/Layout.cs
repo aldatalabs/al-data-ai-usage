@@ -24,6 +24,9 @@ public abstract class Layout
 {
     /// <summary>Gap between the % and the dot.</summary>
     protected const int DotPad = 5;
+    /// <summary>The warning sign, and the gap before it.</summary>
+    const int SignSize = 10, SignPad = 4;
+    static readonly Color SignColor = Color.FromRgb(0xff, 0xc1, 0x07), SignInk = Color.FromRgb(0x20, 0x20, 0x20);
     /// <summary>The width of one icon in the icon skins; Rows sizes its bar by it.</summary>
     public const int ItemCell = 16;
     /// <summary>How the sources stand, by config name: one under another, side by side, a table with
@@ -107,6 +110,12 @@ public abstract class Layout
 
     int CaptionHeight => S(12);
 
+    /// <summary>The source has failed since these numbers came.</summary>
+    static bool Failed(List<Gauge> block) => block.Any(g => g.AsOf is not null);
+
+    /// <summary>The room of the warning sign: after the caption, or after the first line when there is none.</summary>
+    double SignWidth(List<Gauge> block) => Failed(block) ? S(SignPad) + S(SignSize) : 0;
+
     /// <summary>Groups get a caption only when there really are several sources.</summary>
     static bool Captioned(IReadOnlyList<Gauge> gauges) =>
         gauges.Where(g => g.Source != "").Select(g => g.Source).Distinct().Count() > 1;
@@ -130,13 +139,13 @@ public abstract class Layout
         var left = captioned && Arrange is "table" or "line";
         var down = Arrange is "stack" or "table";
         // Table lines its captions up in one column; One line gives each block its own.
-        var column = left ? groups.Max(g => Measure(g.Source, small)) + S(10) : 0;
+        var column = left ? groups.Max(g => Measure(g.Source, small) + SignWidth(g.Block)) + S(10) : 0;
         double x = S(6), y = S(5), width = 0, height = 0;
         var placed = new List<Placed>();
         foreach (var (source, block) in groups)
         {
             var (used, cols) = Grid(block);
-            var captionW = captioned ? Measure(source, small) : 0;
+            var captionW = captioned ? Measure(source, small) + SignWidth(block) : 0;
             var indent = !left ? 0 : down ? column : captionW + S(10);
             var top = captioned && !left ? CaptionHeight : 0;
             var w = Math.Max(indent + cellW * cols + S(12) * (cols - 1), captionW);
@@ -162,6 +171,8 @@ public abstract class Layout
                 x += w + S(18);
             }
         }
+        if (!captioned)
+            width += SignWidth(groups[0].Block);
         return (placed, new Size(S(6) * 2 + width, S(5) * 2 + height));
     }
 
@@ -182,6 +193,13 @@ public abstract class Layout
         foreach (var (caption, at, left, cells, _) in blocks)
         {
             TextW(dc, caption, at.X, at.Y, small, left ? theme.Text : theme.Dim);
+            if (cells.Any(c => c.Gauge.AsOf is not null))
+            {
+                if (caption.Length > 0)
+                    Sign(dc, at.X + Measure(caption, small) + S(SignPad), at.Y);
+                else
+                    Sign(dc, size.Width - S(6) - S(SignSize), at.Y);
+            }
             var moving = mode is not null && caption.Length > 0 && caption == mode.Source;
             if (mode is not null && caption.Length > 0 && !moving)
                 Outline(dc, CaptionBox(caption, at), dashes);
@@ -313,6 +331,37 @@ public abstract class Layout
             return;
         }
         Oval(dc, x, cy - r, x + 2 * r, cy + r, color, null);
+    }
+
+    /// <summary>The warning sign, centered on cy: an amber triangle with a dark exclamation mark, the same in every
+    /// palette. Its own shape rather than a glyph: no font to miss, and it reads on light and dark. Whole
+    /// device pixels, the mark in the middle column.</summary>
+    void Sign(DrawingContext dc, double x, double cy)
+    {
+        var stem = Math.Max(1, TkDraw.Round(S(SignSize) * pixelsPerDip * 0.14));
+        var w = TkDraw.Round(S(SignSize) * pixelsPerDip);
+        if ((w - stem) % 2 != 0)
+            w++;
+        var h = TkDraw.Round(w * 0.9);
+        double left = Dev(x), top = Dev(cy) - h / 2;
+        Point At(double px, double py) => new((left + px) * Device, (top + py) * Device);
+        var triangle = new StreamGeometry();
+        using (var g = triangle.Open())
+        {
+            // half the width of the pen inside, so the rounded corners end on the box
+            var inset = stem / 2.0;
+            g.BeginFigure(At(w / 2.0, inset), true, true);
+            g.LineTo(At(w - inset, h - inset), true, false);
+            g.LineTo(At(inset, h - inset), true, false);
+        }
+        triangle.Freeze();
+        var edge = new Pen(Brush(SignColor), stem * Device) { LineJoin = PenLineJoin.Round };
+        edge.Freeze();
+        dc.DrawGeometry(Brush(SignColor), edge, triangle);
+        var column = (w - stem) / 2;
+        int from = TkDraw.Round(h * 0.33), dot = h - Math.Max(1, TkDraw.Round(h * 0.1)) - stem, gap = Math.Max(1, stem / 2);
+        dc.DrawRectangle(Brush(SignInk), null, new Rect(At(column, from), At(column + stem, dot - gap)));
+        dc.DrawRectangle(Brush(SignInk), null, new Rect(At(column, dot), At(column + stem, dot + stem)));
     }
 
     /// <summary>A bar with rounded ends, horizontal or vertical: the radius follows the short side.

@@ -10,8 +10,9 @@ using AlData.AiUsage.Core;
 
 namespace AlData.AiUsage.Providers;
 
-/// <summary>Codex limits, asked of Codex itself (CodexServer). When it does not answer, the snapshot
-/// it left in its session log (%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl), a line like
+/// <summary>Codex limits, asked of Codex itself (CodexServer). When it does not answer, that is a
+/// failure, and it carries the snapshot Codex left in its session log
+/// (%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl), a line like
 /// "rate_limits":{"primary":{"used_percent":5.0,"window_minutes":300,"resets_at":1790451451}, ...}.
 /// The log knows only what Codex saw at its last reply on this PC: what was spent since on another
 /// one or in the cloud is not there.</summary>
@@ -40,9 +41,6 @@ public sealed class CodexUsage : IProvider
         [300] = ("codex_primary", "5h"),
         [10080] = ("codex_secondary", "7d"),
     };
-
-    /// <summary>The last answer of Codex, in the shape of the log, and when it came.</summary>
-    (JsonObject Snapshot, DateTimeOffset At)? live;
 
     static ProviderError Missing() => new("no Codex sessions - run codex once", "codex_missing");
     static ProviderError NoData() => new("no rate limits in the Codex log yet", "codex_no_data");
@@ -132,26 +130,6 @@ public sealed class CodexUsage : IProvider
         return snapshot;
     }
 
-    /// <summary>What Codex says now; else the newer of its last answer and the log.</summary>
-    async Task<JsonObject> SnapshotAsync(CancellationToken ct)
-    {
-        if (await CodexServer.LimitsAsync(Home, ct).ConfigureAwait(false) is { } limits
-            && FromServer(limits) is { Count: > 0 } fresh)
-        {
-            live = (fresh, DateTimeOffset.UtcNow);
-            return fresh;
-        }
-        try
-        {
-            var (logged, at) = LastSnapshot(Tail(NewestLog()));
-            return live is { } last && !(at > last.At) ? last.Snapshot : logged;
-        }
-        catch (Exception) when (live is not null)
-        {
-            return live.Value.Snapshot;
-        }
-    }
-
     static Gauge MakeGauge(string key, string label, JsonObject block, DateTimeOffset now)
     {
         var minutes = Json.AsInt(block["window_minutes"]);
@@ -183,7 +161,15 @@ public sealed class CodexUsage : IProvider
 
     public async Task<List<Gauge>> FetchAsync(JsonObject settings, CancellationToken ct)
     {
-        var snapshot = await SnapshotAsync(ct).ConfigureAwait(false);
+        if (await CodexServer.LimitsAsync(Home, ct).ConfigureAwait(false) is { } limits
+            && FromServer(limits) is { Count: > 0 } fresh)
+            return Gauges(fresh);
+        var (logged, at) = LastSnapshot(Tail(NewestLog()));
+        throw new ProviderError("Codex did not answer", "codex_silent", found: Gauges(logged), foundAt: at);
+    }
+
+    static List<Gauge> Gauges(JsonObject snapshot)
+    {
         var now = DateTimeOffset.UtcNow;
         var gauges = new List<Gauge>();
         foreach (var slot in Slots)

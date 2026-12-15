@@ -78,10 +78,12 @@ to get a 429 that then holds for hours. Therefore:
 
 - `Retry-After` is honored when the server sends a meaningful one; otherwise
   the backoff is 15 / 30 / 60 min;
+- the pause is for that source alone: the others are refreshed on time, and
+  "Refresh now" does not touch a source in a pause;
 - the pause and the last data are stored in `cache.json`, so a restart does not
   cost a request;
-- the widget shows the last known numbers instead of an error; the error is
-  visible in the tooltip;
+- the widget shows the last known numbers instead of an error, with a warning
+  sign by the source, see [When a source fails](#when-a-source-fails);
 - when Claude Code refreshes the token, the limit starts from a clean slate —
   the widget notices and does not sit out the rest of the pause.
 
@@ -290,8 +292,21 @@ Failure behavior:
   min, or `Retry-After` if it is longer.
 - **401/403** — the token on disk has expired. Fixed by running `claude` in a
   terminal.
-- Network down — the last known values stay; the error is visible in the menu
-  and the tooltip.
+- Network down — tried again at the next refresh.
+
+## When a source fails
+
+Whatever the reason, and whichever the source, its last numbers stay on the
+widget, with a yellow warning sign by its name; with a single source, which has
+no name on the widget, at the end of the first line. The tooltip says what time
+the numbers are from, what happened and how long a pause still lasts; the menu
+shows the error too. The sign goes with the next good answer.
+
+The numbers stay as they were even when the window resets in the meantime; the
+timer then says "now". Their color and forecast are those of the time they were
+true, and they bring up no new alerts. Numbers of another account are never
+kept. A source that has not given any numbers yet has nothing to show: its error
+is in the tooltip and the menu only.
 
 ## Codex
 
@@ -303,7 +318,8 @@ holds the sign-in and makes the OpenAI call, so usage from another PC or the
 cloud counts too. It looks for the Codex app from the Store, then the extension
 in VS Code, Cursor or Windsurf, then the CLI on the `PATH`.
 
-When Codex does not answer (no network, signed out, none found), the widget keeps
+When Codex does not answer (no network, signed out, none found), that is a
+[failure](#when-a-source-fails): the widget puts the warning sign by Codex and keeps
 its last answer, or reads the snapshot Codex left in the session log
 `%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl`, whichever is newer:
 
@@ -335,7 +351,8 @@ call. The output lists limit windows, each one becoming a gauge:
 ]}]}}}
 ```
 
-The number is a last-known snapshot (it refreshes when `agy` restarts); if a
+The number is a last-known snapshot (it refreshes when `agy` restarts), and `agy` does
+not say how old it is, so the warning sign comes only when `agy` itself fails; if a
 window has already rolled over (`reset_time` in the past), 0 % is shown. Every
 bucket becomes a gauge, so a paid tier with more windows shows them all.
 
@@ -473,7 +490,9 @@ public sealed class MySource : IProvider
 }
 ```
 
-Throw `ProviderError` for anything the user should read about. Then add an
+Throw `ProviderError` for anything the user should read about: the widget keeps the last
+numbers and puts the warning sign by them; `retryAfter` leaves the source alone for that
+long, and `found` carries numbers known from elsewhere. Then add an
 instance to `ProviderRegistry` in `Providers.cs` and a line to `providers` in
 `config.default.json`. The core knows nothing about specific sources.
 
