@@ -16,7 +16,8 @@ You are QA of the al-data-ai-usage factory. Read `.claude/factory/RULES.md`, `<r
    - `qa.ps1` goes into `<run>/`, which is also its working directory. The owner's widget is away while it runs:
      write the whole scenario first, then run it once; not a run per click.
    - The profile is new for every run: a copy of the owner's settings and cache, **without the access token**. Nothing can be fetched:
-     "Refresh now" shows how the widget takes a failed source. Numbers and states come from `cache.json`.
+     every source is in a pause, and "Refresh now" leaves such a source alone. Numbers and states come from `cache.json`.
+     A failed source: `sources.<id>.failure` there, like `{"source": "Claude", "code": "rate_limited", "message": "429"}`.
    - Inside it: `$env:FACTORY_WIDGET` is the driver `tools/factory/widget.ps1` (`shot`, `menu -Keys ... -Shot`, `windows`, `hide`,
      `restart`), `$env:FACTORY_PROFILE` the folder with the test `config.json` and `cache.json`, `$env:FACTORY_LOG` the
      exceptions the app swallows, `$env:FACTORY_SIDE` `after` or `before` (point 4).

@@ -26,7 +26,10 @@ public interface IProvider
 
 public sealed record LoadedProvider(string Name, IProvider? Provider, JsonObject Settings, Failure? Failure);
 
-public sealed record FetchResult(List<Gauge> Gauges, List<Failure> Failures, int? RetryAfter);
+/// <summary>The answer of one source. With a Failure, Gauges are what the provider found elsewhere, if anything, At
+/// the time they were true, and Account whose numbers may stay on screen; null: no such notion.</summary>
+public sealed record FetchResult(string Provider, List<Gauge> Gauges, Failure? Failure = null, int? RetryAfter = null,
+                                 DateTimeOffset? At = null, string? Account = null);
 
 /// <summary>The built-in providers and the ones the config turns on. The core sees only Gauges.</summary>
 public static class ProviderRegistry
@@ -72,21 +75,16 @@ public static class ProviderRegistry
         return loaded;
     }
 
-    public static bool WantsEarlyRetry(IEnumerable<LoadedProvider> loaded)
+    public static bool WantsEarlyRetry(LoadedProvider item)
     {
-        foreach (var item in loaded)
+        try
         {
-            try
-            {
-                if (item.Provider?.WantsEarlyRetry(item.Settings) == true)
-                    return true;
-            }
-            catch (Exception)
-            {
-                // a broken check never blocks the others
-            }
+            return item.Provider?.WantsEarlyRetry(item.Settings) == true;
         }
-        return false;
+        catch (Exception)
+        {
+            return false;   // a broken check never blocks the others
+        }
     }
 
     /// <summary>Provider to the id of the account it would fetch for now.</summary>
@@ -94,60 +92,55 @@ public static class ProviderRegistry
     {
         var found = new Dictionary<string, string>();
         foreach (var item in loaded)
-        {
-            if (item.Provider is null)
-                continue;
-            try
-            {
-                if (item.Provider.Account(item.Settings) is { } account)
-                    found[item.Name] = account;
-            }
-            catch (Exception)
-            {
-                found[item.Name] = "";
-            }
-        }
+            if (Account(item) is { } account)
+                found[item.Name] = account;
         return found;
     }
 
-    /// <summary>Gauges, failures for i18n, and the largest RetryAfter.</summary>
-    public static async Task<FetchResult> FetchAllAsync(IEnumerable<LoadedProvider> loaded, CancellationToken ct)
+    static string? Account(LoadedProvider item)
     {
-        var gauges = new List<Gauge>();
-        var failures = new List<Failure>();
-        int? retryAfter = null;
-        foreach (var item in loaded)
+        try
         {
-            if (item.Provider is null)
-            {
-                failures.Add(item.Failure ?? new Failure(item.Name, "provider broken", "provider_broken"));
-                continue;
-            }
-            try
-            {
-                foreach (var gauge in await item.Provider.FetchAsync(item.Settings, ct).ConfigureAwait(false))
-                {
-                    if (gauge.Source == "")
-                        gauge.Source = item.Provider.Title;
-                    gauge.Provider = item.Name;
-                    gauges.Add(gauge);
-                }
-            }
-            catch (ProviderError e)
-            {
-                failures.Add(e.ToFailure(item.Name));
-                if (e.RetryAfter is > 0)
-                    retryAfter = Math.Max(retryAfter ?? 0, e.RetryAfter.Value);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception e)
-            {
-                failures.Add(new Failure(item.Name, $"{e.GetType().Name}: {e.Message}"));
-            }
+            return item.Provider?.Account(item.Settings);
         }
-        return new FetchResult(gauges, failures, retryAfter);
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>One source's gauges, or its failure for i18n.</summary>
+    public static async Task<FetchResult> FetchAsync(LoadedProvider item, CancellationToken ct)
+    {
+        if (item.Provider is not { } provider)
+            return new FetchResult(item.Name, [], item.Failure ?? new Failure(item.Name, "provider broken", "provider_broken"));
+        try
+        {
+            return new FetchResult(item.Name, Signed(await provider.FetchAsync(item.Settings, ct).ConfigureAwait(false), provider));
+        }
+        catch (ProviderError e)
+        {
+            return new FetchResult(item.Name, Signed(e.Found, provider), e.ToFailure(provider.Title), e.RetryAfter, e.FoundAt, Account(item));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            return new FetchResult(item.Name, [], new Failure(provider.Title, $"{e.GetType().Name}: {e.Message}"), Account: Account(item));
+        }
+    }
+
+    /// <summary>The gauges with whose they are.</summary>
+    static List<Gauge> Signed(List<Gauge> gauges, IProvider provider)
+    {
+        foreach (var gauge in gauges)
+        {
+            if (gauge.Source == "")
+                gauge.Source = provider.Title;
+            gauge.Provider = provider.Name;
+        }
+        return gauges;
     }
 }

@@ -41,7 +41,7 @@ public sealed class ClaudeUsage : IProvider
     readonly object gate = new();
     string? fingerprint;
     int fails;
-    string? fetchedAccount;
+    string? askedAccount;
     // .claude.json grows with every project Claude Code has seen; parse it only when it changed.
     DateTime? accountStamp;
     (string Id, string Label) accountValue = ("", "");
@@ -275,12 +275,13 @@ public sealed class ClaudeUsage : IProvider
         string? known;
         lock (gate)
         {
-            account = fetchedAccount;
+            account = askedAccount;
             failed = fails;
             known = fingerprint;
         }
-        if (account is not null && SignedIn().Id != account)
-            return true;   // the numbers on screen belong to another account
+        // an empty id is .claude.json caught half-written, or a sign-out: no reason to break a pause
+        if (account is not null && SignedIn().Id is { Length: > 0 } current && current != account)
+            return true;   // the numbers on screen, or the pause, belong to another account
         if (failed == 0)
             return false;
         string token;
@@ -310,12 +311,11 @@ public sealed class ClaudeUsage : IProvider
         }
 
         var (ident, label) = SignedIn();
+        lock (gate)
+            askedAccount = ident;   // before the answer: a new account in a 429 of its own is not asked every minute
         var data = await GetAsync("usage", token, ct).ConfigureAwait(false);
         lock (gate)
-        {
             fails = 0;
-            fetchedAccount = ident;
-        }
         var plan = oauth.Str("subscriptionType", "") is { Length: > 0 } p ? p : "?";
         var hint = $"plan {plan}" + (label != "" ? $" · {label}" : "");
         var gauges = new List<Gauge>();
