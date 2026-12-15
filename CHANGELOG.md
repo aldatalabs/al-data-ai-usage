@@ -7,6 +7,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-15
+
+### Added
+
+- **An alert at 100 %**: Threshold alerts now also tell you when a limit is used up, not only at 50,
+  75 and 90 %.
+
+### Changed
+
+- **Alerts name the source**: `Codex 5h: 100%` instead of `5h: 100%`, so Claude and Codex are no
+  longer mixed up.
+
+### Fixed
+
+- **A used-up limit is red**: coloring by pace showed a limit at 100 % in orange near the end of its
+  window. It is now red until the reset: the bar, the dot and the alert.
+- **Alerts no longer repeat**: a Claude alert could come up again at every refresh; each threshold now
+  shows once until the limit resets.
+
 ## [1.2.1] - 2026-12-15
 
 ### Fixed
