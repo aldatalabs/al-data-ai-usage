@@ -21,7 +21,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- The widget translates itself; the framework's own message translations only add weight. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <VersionPrefix>1.2.0</VersionPrefix>
+    <VersionPrefix>1.2.1</VersionPrefix>
     <VersionSuffix>dev</VersionSuffix>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>AI Usage Limits</Product>
