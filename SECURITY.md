@@ -6,7 +6,8 @@
 |---|---|---|
 | `%USERPROFILE%\.claude\.credentials.json` | read-only | the Claude Code OAuth access token and the plan name |
 | `https://api.anthropic.com/api/oauth/usage` | HTTPS GET | the only network request the widget makes on its own; the token goes in the `Authorization` header |
-| `%USERPROFILE%\.codex\sessions\**\*.jsonl` | read-only | the last rate-limit snapshot written by Codex CLI |
+| `codex app-server` (the installed Codex app, IDE extension or CLI) | run | while the Codex source is on, at every refresh; `codex` makes the OpenAI call with its own sign-in and returns your limits. The widget reads only that answer, never the Codex sign-in |
+| `%USERPROFILE%\.codex\sessions\**\*.jsonl` | read-only | the last rate-limit snapshot written by Codex, when `codex app-server` does not answer |
 | `agy usage --json` (the Antigravity CLI) | run | only when you turn the Gemini source on; `agy` makes the Google call with its own sign-in and prints your Gemini quota. The widget reads only the printed numbers, never the Antigravity sign-in |
 | `%USERPROFILE%\.claude\projects\*\*.jsonl`, `%USERPROFILE%\.claude\projects\*\*\subagents\**\*.jsonl` | read-only | token counts, models, speed, region and number of web searches of the replies, session titles, project folders and subagent types, when you build the analytics report; and once a day in the background for its history, unless `report_history` is `false` |
 | `%USERPROFILE%\.claude\settings.json` | read-only | `cleanupPeriodDays` alone, to say from which day the numbers of the analytics report are complete, when you build it or save its history |

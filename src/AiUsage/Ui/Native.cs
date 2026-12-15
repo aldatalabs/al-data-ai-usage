@@ -230,6 +230,16 @@ internal static partial class Native
     [LibraryImport("kernel32.dll")]
     public static partial int GetCurrentPackageFamilyName(ref uint length, IntPtr name);
 
+    // --- packaging, to find the Codex app -----------------------------------
+    public const int ErrorInsufficientBuffer = 122;
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int GetPackagesByPackageFamily(string family, ref uint count, [Out] IntPtr[]? names,
+                                                         ref uint length, [Out] char[]? buffer);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int GetPackagePathByFullName(string fullName, ref uint length, [Out] char[]? path);
+
     // --- restart after an update -------------------------------------------
     /// <summary>RegisterApplicationRestart flags: no restart after a crash, a hang or a reboot,
     /// which leaves only the one after an update.</summary>

@@ -8,15 +8,16 @@ Installed from the Microsoft Store, which also keeps it up to date, or built
 from source with the .NET 10 SDK. No admin rights either way.
 
 > **Unofficial.** This project is not affiliated with, endorsed by, or supported
-> by Anthropic or OpenAI. It relies on an undocumented Claude endpoint and on
-> local log formats that may change or stop working at any time. Use at your own
+> by Anthropic or OpenAI. It relies on an undocumented Claude endpoint, on an
+> experimental Codex command and on local log formats that may change or stop working at any time. Use at your own
 > risk.
 
 ## Requirements
 
 - Windows 10 (2004 or later) or Windows 11
-- Claude Code, already signed in (the widget reads its token); Codex CLI and the
-  Antigravity CLI (`agy`, for Gemini, signed in) are optional
+- Claude Code, already signed in (the widget reads its token); Codex (the app, the
+  VS Code extension or the CLI, signed in) and the Antigravity CLI (`agy`, for
+  Gemini, signed in) are optional
 - To build from source: the [.NET 10 SDK](https://dotnet.microsoft.com/download)
 
 ## Installing
@@ -292,9 +293,17 @@ Failure behavior:
 
 ## Codex
 
-`src/AiUsage/Providers/CodexUsage.cs` reads Codex CLI limits **without the
-network**: Codex itself writes a snapshot to the session log
-`%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl`:
+`src/AiUsage/Providers/CodexUsage.cs` asks Codex itself. At every refresh
+`CodexServer.cs` starts the installed `codex app-server`, the same local server
+the Codex extension uses, sends `account/rateLimits/read` and lets it exit; it
+takes about a second. The widget makes no network request of its own: `codex`
+holds the sign-in and makes the OpenAI call, so usage from another PC or the
+cloud counts too. It looks for the Codex app from the Store, then the extension
+in VS Code, Cursor or Windsurf, then the CLI on the `PATH`.
+
+When Codex does not answer (no network, signed out, none found), the widget keeps
+its last answer, or reads the snapshot Codex left in the session log
+`%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl`, whichever is newer:
 
 ```json
 "rate_limits": {
@@ -303,9 +312,10 @@ network**: Codex itself writes a snapshot to the session log
 }
 ```
 
-The last snapshot from the newest file is used, so the numbers are what Codex
-saw at the time of its last reply. If the window has already rolled over since
-then (`resets_at` in the past), 0 % is shown.
+The last snapshot from the newest file is used, so those numbers are what Codex
+saw at the time of its last reply on this PC. If the window has already rolled
+over since then (`resets_at` in the past), 0 % is shown. A window that has not
+begun yet shows 0 % without a reset time.
 
 Disable with the check mark in the "Sources" menu or in the config:
 `providers.codex_usage.enabled = false`.
@@ -323,10 +333,9 @@ call. The output lists limit windows, each one becoming a gauge:
 ]}]}}}
 ```
 
-The number is a last-known snapshot (it refreshes when `agy` restarts), the same
-framing as Codex; if a window has already rolled over (`reset_time` in the past),
-0 % is shown. Every bucket becomes a gauge, so a paid tier with more windows shows
-them all.
+The number is a last-known snapshot (it refreshes when `agy` restarts); if a
+window has already rolled over (`reset_time` in the past), 0 % is shown. Every
+bucket becomes a gauge, so a paid tier with more windows shows them all.
 
 This source is **off by default**: the Antigravity CLI is niche, and on without it
 would read as "not found" for most people. Turn it on with the check mark in the

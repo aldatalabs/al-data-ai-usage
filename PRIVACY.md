@@ -6,7 +6,10 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - The credential file that Claude Code keeps in your user profile, to obtain the access token
   it already holds.
-- The session logs that Codex CLI keeps in your user profile, for the last rate-limit snapshot.
+- Your Codex limits, while the Codex source is on, by running the local `codex app-server` command
+  of the Codex you have installed and reading its answer.
+- The session logs that Codex keeps in your user profile, for the last rate-limit snapshot, when
+  Codex itself does not answer.
 - The Antigravity CLI's quota, only when you turn the Gemini source on, by running its local
   `agy usage --json` command and reading the numbers it prints.
 - Your local Claude Code session logs, when you build the usage report, and once a day in the
@@ -20,6 +23,10 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - The Claude access token is sent to Anthropic's usage endpoint over HTTPS, in the same way
   Claude Code itself uses it. That is the only network request the widget makes on its own.
+- When the Codex source is on, the widget runs the local `codex` command, which contacts OpenAI on
+  your behalf with its own sign-in and names the widget and its version as the program asking. The
+  widget does not make that call itself and never reads the Codex sign-in; it only reads the limits
+  `codex` returns.
 - When the Gemini source is on, the widget runs the local `agy` command, which contacts Google
   on your behalf with its own sign-in. The widget does not make that call itself and never reads
   the Antigravity sign-in; it only reads the quota `agy` prints.

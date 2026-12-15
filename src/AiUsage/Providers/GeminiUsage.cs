@@ -14,7 +14,7 @@ namespace AlData.AiUsage.Providers;
 /// `agy usage --json` and parses what it prints; `agy` owns the OAuth token and makes the Google
 /// call. The command prints command.data.groups[].buckets[], each bucket a limit window like
 /// {"window":"weekly","remaining_fraction":1,"reset_time":"2026-12-19T18:50:16Z"}. The number is a
-/// last-known snapshot (it refreshes when `agy` restarts), the same framing as Codex.</summary>
+/// last-known snapshot (it refreshes when `agy` restarts).</summary>
 public sealed class GeminiUsage : IProvider
 {
     public string Name => "gemini_usage";
