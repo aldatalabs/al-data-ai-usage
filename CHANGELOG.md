@@ -7,6 +7,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+### Added
+
+- **A warning sign by a source that fails**: a yellow sign by its name when Claude, Codex or Gemini
+  gives no answer (too many requests, an expired sign-in, no network). The tooltip says what time the
+  numbers are from, what happened and how long the widget still waits. Codex that does not answer has
+  it too: its numbers then come from its log and can be old.
+
+### Fixed
+
+- **A source that fails no longer disappears**: when Claude answered "too many requests" and Codex
+  was fine, the whole Claude block went away. Its last numbers now stay until the next good answer.
+- **One source's pause no longer stops the others**: after "too many requests" from Claude, Codex was
+  not refreshed for 15 to 60 minutes either.
+- **The pause survives a restart** also when another source did answer, and "Refresh now" no longer
+  makes it longer.
+
 ## [1.2.2] - 2026-12-15
 
 ### Added

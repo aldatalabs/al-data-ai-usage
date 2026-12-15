@@ -53,7 +53,7 @@ everything the user can pick lives in JSON at the repo root (`locales/`, `palett
 
 | Folder | Purpose |
 |---|---|
-| `src/AiUsage/Core/` | `Gauge`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `History`, `Prices`, `Order`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
+| `src/AiUsage/Core/` | `Gauge`, `SourceState`, `Model`, `Json`, `Config`, `Cache`, `Theme`, `I18n`, `Palettes`, `Refresher`, `Report`, `History`, `Prices`, `Order`: everything without UI. `Report.html` is the usage report's page, embedded as a resource. |
 | `src/AiUsage/Providers/` | `IProvider`, `ClaudeUsage`, `CodexUsage` (asks the installed Codex through `CodexServer`), `GeminiUsage`; `ProviderRegistry` lists the built-in ones. |
 | `src/AiUsage/Ui/` | `WidgetWindow` (the borderless window), `Widget` (state, refresh, menu), `Menu`, `Tray`, `Toast`, `Tooltip`, `Startup`, `Updates`, `Native`, `TkText`, `TkDraw`, `Icons`. |
 | `src/AiUsage/Ui/Layouts/` | The skins. `Skins.Make` maps a config name to one; unknown names fall back to Rows. |

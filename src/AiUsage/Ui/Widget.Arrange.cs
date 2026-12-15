@@ -147,13 +147,13 @@ public sealed partial class Widget
         if (g.Key is { } key)
         {
             var settings = cfg.Child("providers").Child(g.Provider);
-            var keys = Order.Insert(settings.Strings("order"), gauges.Where(x => x.Provider == g.Provider).Select(x => x.Key),
+            var keys = Order.Insert(settings.Strings("order"), Gauges.Where(x => x.Provider == g.Provider).Select(x => x.Key),
                                     after.Where(x => x.Provider == g.Provider).Select(x => x.Key).ToList(), key);
             settings["order"] = new JsonArray(keys.Select(k => (JsonNode?)k).ToArray());
         }
         else
         {
-            var sources = Order.Insert(cfg.Strings("source_order"), gauges.Select(x => x.Provider).Where(x => x != ""),
+            var sources = Order.Insert(cfg.Strings("source_order"), Gauges.Select(x => x.Provider).Where(x => x != ""),
                                        after.Select(x => x.Provider).Where(x => x != "").Distinct().ToList(), g.Provider);
             cfg["source_order"] = new JsonArray(sources.Select(k => (JsonNode?)k).ToArray());
         }

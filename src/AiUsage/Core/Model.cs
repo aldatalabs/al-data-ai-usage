@@ -108,12 +108,13 @@ public static class Model
 
     /// <summary>Whether the limit will last until reset if the pace holds.
     /// The pace is measured from the start of the window (reset minus its length), not from recent
-    /// samples: the widget polls the source rarely and keeps no history.</summary>
+    /// samples: the widget polls the source rarely and keeps no history. An old number is judged by the time
+    /// it was true.</summary>
     public static Pace? Pace(Gauge gauge, DateTimeOffset? now = null)
     {
         if (gauge.Value is not { } value || gauge.ResetsAt is not { } resetsAt || gauge.WindowSeconds is not > 0)
             return null;
-        var at = now ?? DateTimeOffset.UtcNow;
+        var at = now ?? gauge.AsOf ?? DateTimeOffset.UtcNow;
         var window = (double)gauge.WindowSeconds.Value;
         var elapsed = (at - resetsAt.AddSeconds(-window)).TotalSeconds;
         if (elapsed <= 0)

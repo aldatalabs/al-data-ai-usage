@@ -217,7 +217,7 @@ public sealed partial class Widget
 
     /// <summary>What the provider says about the plan and account, e.g. "max · name@company.com".</summary>
     string? Plan(string? provider = null) =>
-        gauges.Where(g => provider is null || g.Provider == provider)
+        Gauges.Where(g => provider is null || g.Provider == provider)
               .Select(g => g.Hint).FirstOrDefault(hint => hint.StartsWith("plan ", StringComparison.Ordinal))?[5..];
 
     string IntervalLabel(int seconds) =>
@@ -283,12 +283,12 @@ public sealed partial class Widget
         refresher.Interval = Interval;
     }
 
-    /// <summary>A disabled source disappears right away, an enabled one appears after the next request.</summary>
+    /// <summary>A disabled source disappears right away, an enabled one appears after the next request. Its state
+    /// stays: switched back on in the middle of a pause, it has its last numbers to show.</summary>
     void SetProvider(string key, bool enabled)
     {
         cfg.Child("providers").Child(key)["enabled"] = enabled;
         Config.Save(cfg);
-        var dropped = ProviderRegistry.Catalog(cfg).FirstOrDefault(p => p.Key == key).Title;
         providers = ProviderRegistry.LoadAll(cfg);
         refresher.Providers = providers;
         if (enabled)
@@ -296,8 +296,6 @@ public sealed partial class Widget
             RefreshNow();
             return;
         }
-        gauges = gauges.Where(g => g.Source != dropped).ToList();
-        failures = failures.Where(f => f.Provider != key).ToList();
         Redraw();
         UpdateTray();
     }
@@ -386,12 +384,12 @@ public sealed partial class Widget
     {
         const string claude = "claude_usage";
         var plan = Plan(claude) ?? "";
-        var budget = gauges.FirstOrDefault(g => g.Provider == claude && g.Key == "budget");
+        var budget = Gauges.FirstOrDefault(g => g.Provider == claude && g.Key == "budget");
         var enterprise = budget is not null || plan.StartsWith("enterprise", StringComparison.OrdinalIgnoreCase);
         var setting = cfg.Str("report_cost", "auto");
         return new Report.CostView(setting == "on" || (setting != "off" && enterprise),
                                    enterprise ? "enterprise" : plan is "" or ['?', ..] ? "" : "flat",
-                                   budget is { Detail.Length: > 0 } ? budget.Detail : null, updatedAt);
+                                   budget is { Detail.Length: > 0 } ? budget.Detail : null, StateOf(claude).FetchedAt);
     }
 
     /// <summary>Reading 90 days of logs takes a moment: off the UI thread, then the browser. The gauges
