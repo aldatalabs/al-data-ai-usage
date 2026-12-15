@@ -103,8 +103,8 @@ The Store CLI cannot do this step; it only updates a published app.
   > gets close.
   >
   > Everything runs on your machine. The widget reads the local credentials that Claude Code
-  > and Codex already keep in your profile and asks their usage endpoints directly; nothing is
-  > sent anywhere else. Ten languages, several skins and palettes, a usage report built from
+  > already keeps in your profile and asks its usage endpoint directly; for Codex it asks the
+  > Codex installed on your PC. Nothing is sent anywhere else. Ten languages, several skins and palettes, a usage report built from
   > your local session logs.
   >
   > Open source (MIT): https://github.com/aldatalabs/al-data-ai-usage
@@ -118,7 +118,8 @@ The Store CLI cannot do this step; it only updates a published app.
 - **Screenshots:** at least one, 1366x768 or larger: the widget over a desktop, the menu open,
   the report page.
 - **Capabilities disclosure:** the full-trust capability asks for a sentence: "Reads the
-  credential files of Claude Code and Codex in the user profile to query usage limits."
+  credential file of Claude Code in the user profile and runs the installed Codex to query usage
+  limits."
 
 ## 4. Updates
 
