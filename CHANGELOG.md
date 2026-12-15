@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-15
+
 ### Added
 
 - **A warning sign by a source that fails**: a yellow sign by its name when Claude, Codex or Gemini
