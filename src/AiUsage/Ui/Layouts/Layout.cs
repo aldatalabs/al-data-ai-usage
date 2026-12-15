@@ -278,11 +278,11 @@ public abstract class Layout
     }
 
     // --- shared helpers --------------------------------------------------
-    /// <summary>usage: by the fraction spent; pace: by the projection at reset time.</summary>
+    /// <summary>usage: by the fraction spent; pace: by the projection at reset time, see <see cref="Model.PaceColor"/>.</summary>
     protected Color ColorOf(Gauge gauge)
     {
-        if (colorMode == "pace" && Model.Pace(gauge) is { } forecast && theme.PaceLevels.Count > 0)
-            return Model.LevelColor(forecast.Projected, theme.PaceLevels, theme.Dim);
+        if (colorMode == "pace" && Model.PaceColor(gauge, theme.PaceLevels) is { } color)
+            return color;
         return Model.LevelColor(gauge.Value, theme.Levels, theme.Dim);
     }
 
@@ -307,12 +307,11 @@ public abstract class Layout
     protected void StatusDot(DrawingContext dc, double x, double cy, Gauge gauge)
     {
         double r = S(3);
-        if (Model.Pace(gauge) is not { } forecast || theme.PaceLevels.Count == 0)
+        if (Model.PaceColor(gauge, theme.PaceLevels) is not { } color)
         {
             Oval(dc, x, cy - r, x + 2 * r, cy + r, null, theme.Dim, Device);
             return;
         }
-        var color = Model.LevelColor(forecast.Projected, theme.PaceLevels, theme.Dim);
         Oval(dc, x, cy - r, x + 2 * r, cy + r, color, null);
     }
 

@@ -36,6 +36,17 @@ public static class Model
         return levels[^1].Color;
     }
 
+    /// <summary>The color by the projection at reset time, null while there is none. A used-up limit takes the last
+    /// level whatever the projection: the percentage stops at 100 while the window goes on, so the projection falls.</summary>
+    public static Color? PaceColor(Gauge gauge, IReadOnlyList<Level> levels)
+    {
+        if (levels.Count == 0)
+            return null;
+        if (Percent(gauge) >= 100)
+            return levels[^1].Color;
+        return Pace(gauge) is { } forecast ? LevelColor(forecast.Projected, levels, default) : null;
+    }
+
     /// <summary>An ISO 8601 string or a Unix timestamp; a time without an offset is UTC.</summary>
     public static DateTimeOffset? ParseIso(JsonNode? raw)
     {

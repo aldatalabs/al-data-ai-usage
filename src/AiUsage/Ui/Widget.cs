@@ -244,8 +244,11 @@ public sealed partial class Widget
         var settings = cfg.Obj("toasts");
         if (!settings.Flag("enabled", true))
             return;
-        var thresholds = (settings?["thresholds"] as JsonArray ?? []).Select(Json.AsDouble).OfType<double>().Order().ToList();
-        toasts.Check(Visible, thresholds, theme, i18n, cfg.Str("color_mode", "pace") == "pace");
+        var thresholds = (settings?["thresholds"] as JsonArray ?? []).Select(Json.AsDouble).OfType<double>().ToList();
+        // not in the defaults: a config saved by an earlier version has its own copy of the list, without it
+        if (thresholds.Count > 0)
+            thresholds.Add(100);
+        toasts.Check(Visible, thresholds.Order().ToList(), theme, i18n, cfg.Str("color_mode", "pace") == "pace");
     }
 
     /// <summary>Reset timers keep ticking between requests.</summary>
