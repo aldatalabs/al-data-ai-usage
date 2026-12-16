@@ -12,7 +12,8 @@ namespace AlData.AiUsage.Ui.Layouts;
 /// <summary>What a skin needs from the config, read once per rebuild.</summary>
 public sealed record LayoutOptions(Theme Theme, double Scale, bool ShowReset, I18n I18n, bool ShowPace,
                                    string ColorMode, int Icons, JsonNode? Lines, double PixelsPerDip,
-                                   bool Transparent = false, string Arrange = "stack");
+                                   bool Transparent = false, string Arrange = "stack",
+                                   IReadOnlyDictionary<string, string>? Badges = null);
 
 /// <summary>A font the skins draw with: em size in DIPs, regular or bold Segoe UI.</summary>
 public readonly record struct Font(double Size, bool Bold);
@@ -44,6 +45,8 @@ public abstract class Layout
     protected readonly bool showReset;
     /// <summary>The window has no background of its own: nothing may be blended into theme.Bg.</summary>
     protected readonly bool transparent;
+    /// <summary>A source to the letters of its badge; a source that is not here goes by its name.</summary>
+    readonly IReadOnlyDictionary<string, string> badges;
     readonly double scale;
     readonly double pixelsPerDip;
     protected readonly Font small, norm, bold, tiny;
@@ -65,6 +68,7 @@ public abstract class Layout
         colorMode = o.ColorMode;
         pixelsPerDip = o.PixelsPerDip;
         transparent = o.Transparent;
+        badges = o.Badges ?? new Dictionary<string, string>();
         icons = Math.Clamp(o.Icons, 3, 20);
         Arrange = Arrangements.Contains(o.Arrange) ? o.Arrange : Arrangements[0];
         // Table and One line are rows of sources: there "auto" is one line each.
@@ -123,10 +127,23 @@ public abstract class Layout
     List<(string Source, List<Gauge> Block)> Blocks(IReadOnlyList<Gauge> gauges, bool captioned) =>
         captioned ? Groups(gauges) : [("", gauges.ToList())];
 
-    /// <summary>A source's block in place. The caption, empty when there is none, starts at At and is
-    /// centered on it: Left, on the first line in Table and One line; above the block otherwise.
-    /// Then a rectangle per cell, and the block's own.</summary>
-    sealed record Placed(string Caption, Point At, bool Left, List<(Gauge Gauge, Rect Cell)> Cells, Rect Block);
+    /// <summary>What a source's caption takes: its name, or its badge. A badge on the left is as high as the
+    /// first two lines of the block allow, a small one where they are too low; above the block it is small.
+    /// Whole device pixels, so its edges are crisp.</summary>
+    Size CaptionSize(string source, double room)
+    {
+        if (!badges.TryGetValue(source, out var letters))
+            return new Size(Measure(source, small), CaptionHeight);
+        var side = Px(room >= S(20) ? Math.Min(S(22), room - S(2)) : CaptionHeight);
+        return new Size(Math.Max(side, Px(Measure(letters, BadgeFont(side)) + S(2))), side);
+    }
+
+    Font BadgeFont(double side) => side > S(16) ? bold : tiny;
+
+    /// <summary>A source's block in place. The caption, empty when there is none, is of size Name, starts at At
+    /// and is centered on it: Left, on the first line in Table and One line, a badge on the first two; above
+    /// the block otherwise. Then a rectangle per cell, and the block's own.</summary>
+    sealed record Placed(string Caption, Point At, Size Name, bool Left, List<(Gauge Gauge, Rect Cell)> Cells, Rect Block);
 
     /// <summary>Where every caption and cell goes, and the size of the whole: Size and Draw both read it.
     /// Stacked and Table go down, Side by side and One line go right. A block is never narrower than
@@ -138,14 +155,19 @@ public abstract class Layout
         var groups = Blocks(gauges, captioned);
         var left = captioned && Arrange is "table" or "line";
         var down = Arrange is "stack" or "table";
+        // the height a caption is centered in: a name has the first line, a badge two, where there are two
+        double Room(string source, List<Gauge> block) =>
+            !left ? CaptionHeight : badges.ContainsKey(source) ? cellH * Math.Min(2, Grid(block).Lines) : cellH;
+        double CaptionWidth(string source, List<Gauge> block) =>
+            CaptionSize(source, Room(source, block)).Width + SignWidth(block);
         // Table lines its captions up in one column; One line gives each block its own.
-        var column = left ? groups.Max(g => Measure(g.Source, small) + SignWidth(g.Block)) + S(10) : 0;
+        var column = left ? groups.Max(g => CaptionWidth(g.Source, g.Block)) + S(10) : 0;
         double x = S(6), y = S(5), width = 0, height = 0;
         var placed = new List<Placed>();
         foreach (var (source, block) in groups)
         {
             var (used, cols) = Grid(block);
-            var captionW = captioned ? Measure(source, small) + SignWidth(block) : 0;
+            var captionW = captioned ? CaptionWidth(source, block) : 0;
             var indent = !left ? 0 : down ? column : captionW + S(10);
             var top = captioned && !left ? CaptionHeight : 0;
             var w = Math.Max(indent + cellW * cols + S(12) * (cols - 1), captionW);
@@ -156,7 +178,8 @@ public abstract class Layout
                 var (row, col) = Math.DivRem(index, cols);
                 cells.Add((block[index], new Rect(x + indent + col * (cellW + S(12)), y + top + row * cellH, cellW, cellH)));
             }
-            placed.Add(new Placed(captioned ? source : "", new Point(x, y + (left ? cellH / 2 : CaptionHeight / 2.0)), left, cells,
+            var room = Room(source, block);
+            placed.Add(new Placed(captioned ? source : "", new Point(x, y + room / 2), CaptionSize(source, room), left, cells,
                                   new Rect(x, y, w, h)));
             if (down)
             {
@@ -190,19 +213,23 @@ public abstract class Layout
         var (blocks, size) = Place(gauges);
         var mode = Mode;
         (Gauge Gauge, Rect Cell)? lifted = null;
-        foreach (var (caption, at, left, cells, _) in blocks)
+        foreach (var block in blocks)
         {
-            TextW(dc, caption, at.X, at.Y, small, left ? theme.Text : theme.Dim);
+            var (caption, at, name, left, cells, _) = block;
+            if (badges.TryGetValue(caption, out var letters))
+                Badge(dc, letters, at, name);
+            else
+                TextW(dc, caption, at.X, at.Y, small, left ? theme.Text : theme.Dim);
             if (cells.Any(c => c.Gauge.AsOf is not null))
             {
                 if (caption.Length > 0)
-                    Sign(dc, at.X + Measure(caption, small) + S(SignPad), at.Y);
+                    Sign(dc, at.X + name.Width + S(SignPad), at.Y);
                 else
                     Sign(dc, size.Width - S(6) - S(SignSize), at.Y);
             }
             var moving = mode is not null && caption.Length > 0 && caption == mode.Source;
             if (mode is not null && caption.Length > 0 && !moving)
-                Outline(dc, CaptionBox(caption, at), dashes);
+                Outline(dc, CaptionBox(block), dashes);
             foreach (var (gauge, cell) in cells)
             {
                 if (mode is not null && gauge.Key == mode.Key && gauge.Provider == mode.Provider)
@@ -218,7 +245,7 @@ public abstract class Layout
                     Outline(dc, CellBox(cell), dashes);
             }
             if (moving)
-                Outline(dc, cells.Select(c => CellBox(c.Cell)).Aggregate(CaptionBox(caption, at), Rect.Union), Pen(theme.TickColor, Device));
+                Outline(dc, cells.Select(c => CellBox(c.Cell)).Aggregate(CaptionBox(block), Rect.Union), Pen(theme.TickColor, Device));
         }
         if (lifted is not { } g || mode?.Ghost is not { } spot)
             return;
@@ -248,9 +275,9 @@ public abstract class Layout
         foreach (var block in blocks.Where(b => b.Caption.Length > 0 && b.Cells.Count > 0))
         {
             var first = block.Cells[0].Cell;
-            // above the block: its width, a caption high; on the left: the caption column, a line high
-            var band = block.Left ? new Rect(block.Block.X, block.Block.Y, first.X - block.Block.X, first.Height)
-                : new Rect(block.Block.X, block.Block.Y, block.Block.Width, CaptionHeight);
+            // above the block: its width; on the left: the caption column. The caption is in the middle of its height.
+            var band = new Rect(block.Block.X, block.Block.Y, block.Left ? first.X - block.Block.X : block.Block.Width,
+                                2 * (block.At.Y - block.Block.Y));
             if (band.Contains(p))
                 return new Hit(block.Cells[0].Gauge, band, block.Caption);
         }
@@ -280,9 +307,14 @@ public abstract class Layout
     Rect CellBox(Rect cell) =>
         new(new Point(Px(cell.X - S(3)), Px(cell.Y) + Device), new Point(Px(cell.Right + S(3)), Px(cell.Bottom) - Device));
 
-    Rect CaptionBox(string caption, Point at) =>
-        new(new Point(Px(at.X - S(3)), Px(at.Y - CaptionHeight / 2.0) + Device),
-            new Point(Px(at.X + Measure(caption, small) + S(3)), Px(at.Y + CaptionHeight / 2.0) - Device));
+    /// <summary>The same around a caption. Around a badge it keeps clear of the plate where the lines leave room.</summary>
+    Rect CaptionBox(Placed block)
+    {
+        var (at, name) = (block.At, block.Name);
+        var half = badges.ContainsKey(block.Caption) ? Math.Min(at.Y - block.Block.Y, name.Height / 2 + S(2)) : name.Height / 2;
+        return new(new Point(Px(at.X - S(3)), Px(at.Y - half) + Device),
+                   new Point(Px(at.X + name.Width + S(3)), Px(at.Y + half) - Device));
+    }
 
     /// <summary>One device pixel inside the edges, four lines along the axes on pixel centers: a WPF
     /// rectangle with a pen lands on other pixels.</summary>
@@ -331,6 +363,17 @@ public abstract class Layout
             return;
         }
         Oval(dc, x, cy - r, x + 2 * r, cy + r, color, null);
+    }
+
+    /// <summary>A source's letters on a plate of the track color: our own mark, not the source's logo.</summary>
+    void Badge(DrawingContext dc, string letters, Point at, Size size)
+    {
+        var plate = new Rect(new Point(Px(at.X), Px(at.Y - size.Height / 2)), size);
+        var radius = size.Height * 0.22;
+        dc.DrawRoundedRectangle(Brush(theme.Track), null, plate, radius, radius);
+        // letters without descenders stand low in their line box: raised to the middle of the plate
+        var font = BadgeFont(size.Height);
+        TextC(dc, letters, plate.X + size.Width / 2, at.Y - font.Size * 0.07, font, theme.Text);
     }
 
     /// <summary>The warning sign, centered on cy: an amber triangle with a dark exclamation mark, the same in every

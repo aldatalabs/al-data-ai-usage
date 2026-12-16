@@ -19,6 +19,7 @@ public sealed class GeminiUsage : IProvider
 {
     public string Name => "gemini_usage";
     public string Title => "Gemini";
+    public string Short => "Ge";
 
     /// <summary>A cold CLI needs a moment; a hung one must never hold up the refresh.</summary>
     static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);

@@ -12,7 +12,7 @@ namespace AlData.AiUsage.Core;
 public static partial class Prices
 {
     /// <summary>When the table was last checked against the price list.</summary>
-    public const string AsOf = "2026-12-15";
+    public const string AsOf = "2026-12-16";
 
     /// <summary>Dollars per million tokens. Cache writes follow from the input price.</summary>
     readonly record struct Rate(double Input, double Output, double CacheRead);
