@@ -144,7 +144,11 @@ public sealed partial class Widget
     Layout MakeLayout() => Skins.Make(cfg.Str("layout", "rows"), new LayoutOptions(
         theme, cfg.Num("scale", 1.0), cfg.Flag("show_reset", true), i18n, cfg.Flag("show_pace", true),
         cfg.Str("color_mode", "pace"), cfg.Int("icons", 8), cfg["lines"], window.PixelsPerDip, window.Transparent,
-        cfg.Str("arrange", "stack")));
+        cfg.Str("arrange", "stack"),
+        ShortNames ? ProviderRegistry.Catalog(cfg).ToDictionary(p => p.Title, p => p.Short) : null));
+
+    /// <summary>Badges on the widget instead of the sources' names; the tooltip, the menu and the alerts keep the names.</summary>
+    bool ShortNames => cfg.Str("source_names", "full") == "short";
 
     int Interval => Math.Max(MinRefresh, cfg.Int("refresh_seconds", 600));
 

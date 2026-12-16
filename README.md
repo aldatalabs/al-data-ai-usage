@@ -51,7 +51,7 @@ task, and the menu item opens Settings > Apps > Startup to switch it.
 | Drag with the left button | move the widget; the position is saved |
 | Hover | tooltip: exact %, reset time, plan, last refresh time |
 | Double-click | refresh now |
-| Right-click | menu: sources, appearance (skin, arrangement, lines, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
+| Right-click | menu: sources, appearance (skin, arrangement, lines, source names, palette, color, shuffle), interval, language, toggles, analytics, autostart, feedback, exit |
 | Click the tray icon | hide/show the widget |
 | Drag after "Arrange gauges…" | reorder the gauges and the sources; Esc or a click elsewhere ends it |
 
@@ -66,7 +66,8 @@ overflow onto the taskbar.
 
 The menu is custom-drawn in the Windows 11 style: rounded corners, side
 flyouts, arrow-key navigation. Everything about the look lives under a single
-"Appearance" item: skin, arrangement, lines, palette, color mode and shuffle.
+"Appearance" item: skin, arrangement, lines, source names, palette, color mode
+and shuffle.
 
 ## Refresh interval
 
@@ -217,6 +218,21 @@ computes the rest.
 `Auto` takes the skin's natural layout: `rows` and the icon skins — a column;
 `cells`, `strip`, `bars`, `rings` — a single row. In the Table and One line
 arrangements `Auto` is 1. The config key is `lines`.
+
+## Source names
+
+Menu "Source names": how the sources are written on the widget when there are
+several. The config key is `source_names`.
+
+| Key | On the widget |
+|---|---|
+| `full` (default) | the names: Claude, Codex, Gemini |
+| `short` | small badges: `Cl`, `Cx`, `Ge` |
+
+In Table and One line a badge is two lines high where a source has two lines,
+so the source is easier to spot and the widget gets a little narrower. The
+tooltip, the menu and the alerts always use the full names. The badges are the
+widget's own marks, not the logos of the services.
 
 ## Icon count
 
@@ -485,6 +501,7 @@ public sealed class MySource : IProvider
 {
     public string Name => "my_source";    // the key under "providers" in the config
     public string Title => "My source";   // caption in gauge labels and in the "Sources" menu
+    public string Short => "My";          // optional: its badge, see "Source names"
 
     public Task<List<Gauge>> FetchAsync(JsonObject settings, CancellationToken ct) => ...;
 }
