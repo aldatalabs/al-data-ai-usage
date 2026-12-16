@@ -71,6 +71,13 @@ public sealed partial class Widget
         foreach (var count in LineChoices)
             lines.AddRadio(count == "auto" ? T("lines.auto") : count, count == currentLines,
                            () => SetOption("lines", count == "auto" ? JsonValue.Create(count) : JsonValue.Create(int.Parse(count))));
+
+        // the two ways to write the sources that are on, or all of them when none is
+        var catalog = ProviderRegistry.Catalog(cfg);
+        var written = catalog.Any(p => p.Enabled) ? catalog.Where(p => p.Enabled).ToList() : catalog;
+        var names = look.AddSubmenu(T("menu.source_names"), Icons.Names);
+        names.AddRadio(string.Join(", ", written.Select(p => p.Title)), !ShortNames, () => SetOption("source_names", "full"));
+        names.AddRadio(string.Join(", ", written.Select(p => p.Short)), ShortNames, () => SetOption("source_names", "short"));
         look.AddSeparator();
 
         var intervals = root.AddSubmenu(T("menu.interval"), Icons.Interval);
@@ -105,7 +112,7 @@ public sealed partial class Widget
             languages.AddRadio(title, code == i18n.Setting, () => SetLanguage(code));
 
         var sources = root.AddSubmenu(T("menu.sources"), Icons.Sources);
-        foreach (var (key, title, enabled) in ProviderRegistry.Catalog(cfg))
+        foreach (var (key, title, _, enabled) in catalog)
         {
             var known = Ordered.Where(g => g.Provider == key).ToList();
             if (known.Count == 0)
@@ -269,7 +276,7 @@ public sealed partial class Widget
     {
         cfg[key] = value;
         Config.Save(cfg);
-        if (key is "show_reset" or "show_pace" or "color_mode" or "icons" or "lines" or "arrange")
+        if (key is "show_reset" or "show_pace" or "color_mode" or "icons" or "lines" or "arrange" or "source_names")
             RebuildLayout();
         else if (key == "topmost")
             window.Topmost = Json.Truthy(value);

@@ -14,6 +14,9 @@ public interface IProvider
     string Name { get; }
     string Title { get; }
 
+    /// <summary>Two letters that stand for the Title on the widget when the user picks short names.</summary>
+    string Short => Title.Length > 2 ? Title[..2] : Title;
+
     /// <summary>Throws ProviderError for anything the user should read about.</summary>
     Task<List<Gauge>> FetchAsync(JsonObject settings, CancellationToken ct);
 
@@ -44,15 +47,15 @@ public static class ProviderRegistry
 
     public static IEnumerable<string> Names => Known.Keys.Order(StringComparer.Ordinal);
 
-    /// <summary>(key, title, enabled) for every provider, for the menu.</summary>
-    public static List<(string Key, string Title, bool Enabled)> Catalog(JsonObject cfg)
+    /// <summary>(key, title, short name, enabled) for every provider, for the menu and the badges.</summary>
+    public static List<(string Key, string Title, string Short, bool Enabled)> Catalog(JsonObject cfg)
     {
         var configured = cfg.Obj("providers");
         return Names.Select(name =>
         {
             var enabled = configured is not null && configured.ContainsKey(name)
                           && configured.Obj(name).Flag("enabled", true);
-            return (name, Known[name].Title, enabled);
+            return (name, Known[name].Title, Known[name].Short, enabled);
         }).ToList();
     }
 

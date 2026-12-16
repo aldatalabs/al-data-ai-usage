@@ -20,6 +20,7 @@ public sealed class CodexUsage : IProvider
 {
     public string Name => "codex_usage";
     public string Title => "Codex";
+    public string Short => "Cx";
 
     static readonly string Home = Environment.GetEnvironmentVariable("USERPROFILE") is { Length: > 0 } home
         ? home

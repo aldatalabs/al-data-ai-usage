@@ -5,6 +5,7 @@
   "icons": 5,
   "lines": "auto",
   "arrange": "stack",
+  "source_names": "full",
   "source_order": [],
   "shuffle_minutes": 0,
   "scale": 1.0,

@@ -22,6 +22,7 @@ public sealed class ClaudeUsage : IProvider
 {
     public string Name => "claude_usage";
     public string Title => "Claude";
+    public string Short => "Cl";
 
     static readonly string Home = Environment.GetEnvironmentVariable("USERPROFILE") is { Length: > 0 } home
         ? home
