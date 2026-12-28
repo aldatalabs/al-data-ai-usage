@@ -42,7 +42,7 @@ public static class History
     public static void Update()
     {
         var prices = PriceList.Read();
-        if (Update(prices) is { } rows && PriceList.Find(rows, prices) is { } more)
+        if (Update(prices) is { } rows && PriceList.Find(rows, prices, daily: true) is { } more)
             Update(more);
     }
 

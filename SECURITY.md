@@ -6,7 +6,7 @@
 |---|---|---|
 | `%USERPROFILE%\.claude\.credentials.json` | read-only | the Claude Code OAuth access token and the plan name |
 | `https://api.anthropic.com/api/oauth/usage` | HTTPS GET | one of the two network requests the widget makes on its own; the token goes in the `Authorization` header |
-| `https://platform.claude.com/docs/en/about-claude/pricing.md` | HTTPS GET | the other one: Anthropic's public price list, at most once a day and only when the logs have a Claude model without a known price. No token, no cookies, no model name; redirects are not followed, and it stops after 5 seconds or 1 MB |
+| `https://platform.claude.com/docs/en/about-claude/pricing.md` | HTTPS GET | the other one: Anthropic's public price list, only when the logs have a Claude model without a known price: each time the usage report is built, and at most once a day by the background save of its history. No token, no cookies, no model name; redirects are not followed, and it stops after 5 seconds or 1 MB |
 | `codex app-server` (the installed Codex app, IDE extension or CLI) | run | while the Codex source is on, at every refresh; `codex` makes the OpenAI call with its own sign-in and returns your limits. The widget reads only that answer, never the Codex sign-in |
 | `%USERPROFILE%\.codex\sessions\**\*.jsonl` | read-only | the last rate-limit snapshot written by Codex, when `codex app-server` does not answer |
 | `agy usage --json` (the Antigravity CLI) | run | only when you turn the Gemini source on; `agy` makes the Google call with its own sign-in and prints your Gemini quota. The widget reads only the printed numbers, never the Antigravity sign-in |

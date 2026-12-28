@@ -472,17 +472,17 @@ With dollars, there is more on the page:
 Every day is counted at the price of that day, so a price change does not touch the days before
 it. The prices are part of the app (`src/AiUsage/Core/Prices.cs`) and are updated with it.
 
-A Claude model newer than the app is looked up in Anthropic's price list, when you build the report
-and after the daily save of its history. The widget asks at most once a day, whether it worked or
-not, and only while a price is missing; what it finds stays in `prices.json` beside the settings and
+A Claude model newer than the app is looked up in Anthropic's price list, each time you build the
+report and at most once a day after the background save of its history, whether it worked or not, and
+only while a price is missing. What it finds stays in `prices.json` beside the settings and
 counts for all days of that model, because the page does not say when a price began. The app's own
 price always goes first.
 
 A model still without a price shows "–" instead of dollars, is left out of the sums and is named under
 Cost by type, with its tokens. That happens when there is no network, when the model is not on the
-page, or when anything about its price there is in doubt; the next try is tomorrow. Once there is a
-price, the days whose logs are still complete get their dollars. Older days stay without: only the
-logs say how large and how fast each reply was.
+page, or when anything about its price there is in doubt; the next try is the next report or
+the next daily save. Once there is a price, the days whose logs are still complete get their dollars.
+Older days stay without: only the logs say how large and how fast each reply was.
 
 ## Sources
 

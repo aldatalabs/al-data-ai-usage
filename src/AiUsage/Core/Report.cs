@@ -87,7 +87,7 @@ public static partial class Report
         var first = keep && !File.Exists(History.PathName);
         var found = PriceList.Read();
         var (rows, titles, prices) = Collect(first ? null : window, found);
-        if (PriceList.Find(rows.OfType<JsonObject>(), found) is { } more)
+        if (PriceList.Find(rows.OfType<JsonObject>(), found, daily: false) is { } more)
         {
             found = more;
             (rows, titles, prices) = Collect(first ? null : window, found);

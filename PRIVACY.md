@@ -25,10 +25,10 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
   Claude Code itself uses it. It is one of the two network requests the widget makes on its own.
 - The other one gets Anthropic's public price list,
   `https://platform.claude.com/docs/en/about-claude/pricing.md`, and only when your Claude Code logs
-  have a Claude model the widget knows no price for: at most once a day, when you build the usage
-  report or when its history is saved in the background. The request carries nothing about you or your
-  usage: no token, no cookies, no model name, only the name of the app. As with any request, the
-  server sees your IP address.
+  have a Claude model the widget knows no price for: each time you build the usage
+  report, and at most once a day when its history is saved in the background. The request carries
+  nothing about you or your usage: no token, no cookies, no model name, only the name of the app. As
+  with any request, the server sees your IP address.
 - When the Codex source is on, the widget runs the local `codex` command, which contacts OpenAI on
   your behalf with its own sign-in and names the widget and its version as the program asking. The
   widget does not make that call itself and never reads the Codex sign-in; it only reads the limits

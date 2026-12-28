@@ -14,8 +14,9 @@ using System.Threading.Tasks;
 namespace AlData.AiUsage.Core;
 
 /// <summary>Prices of the models <see cref="Prices"/> does not list yet, from Anthropic's public price list. The list
-/// is asked at most once a calendar day, and only while the logs have a model without a price; what is found stays in
-/// prices.json beside the config. Any doubt about a price means none: a dash is better than a wrong sum.</summary>
+/// is asked only while the logs have a model without a price: each time the report is built, and at most once a calendar
+/// day by the background save. What is found stays in prices.json beside the config. Any doubt about a price means
+/// none: a dash is better than a wrong sum.</summary>
 internal static partial class PriceList
 {
     /// <summary>Not a constant only so that a test can point it to a server of its own.</summary>
@@ -26,6 +27,7 @@ internal static partial class PriceList
 
     static readonly object Gate = new();            // the file
     static readonly SemaphoreSlim Turn = new(1);    // the request
+    static int _finished;                           // requests so far, failed ones too
 
     static string PathName => Path.Combine(AppPaths.UserDir, "prices.json");
 
@@ -46,8 +48,10 @@ internal static partial class PriceList
     }
 
     /// <summary>Looks up the models that have tokens in <paramref name="rows"/> and no price. All the prices found so
-    /// far when at least one of those models is now among them, otherwise null. Never throws.</summary>
-    internal static Dictionary<string, Prices.Price[]>? Find(IEnumerable<JsonObject> rows, Dictionary<string, Prices.Price[]> known)
+    /// far when at least one of those models is now among them, otherwise null. <paramref name="daily"/>, for the background
+    /// save: nothing is asked when the list was asked today already. Whoever waits while another request runs takes what
+    /// that one brings, also nothing. Never throws.</summary>
+    internal static Dictionary<string, Prices.Price[]>? Find(IEnumerable<JsonObject> rows, Dictionary<string, Prices.Price[]> known, bool daily)
     {
         var missing = rows.Where(History.Unpriced).Select(row => Prices.Bare(Json.AsString(row["m"]) ?? ""))
             .Where(model => Id().IsMatch(model) && !Prices.Has(model, known)).ToHashSet();
@@ -55,13 +59,14 @@ internal static partial class PriceList
             return null;
         using var limit = new CancellationTokenSource(Limit);
         var entered = false;
+        var finished = Volatile.Read(ref _finished);
         try
         {
             Turn.Wait(limit.Token);
             entered = true;
             var today = History.Text(DateTime.Today);
             var (asked, found) = Load();
-            if (asked != today && !missing.All(found.ContainsKey))
+            if (finished == _finished && !(daily && asked == today) && !missing.All(found.ContainsKey))
                 Ask(today, found, limit.Token);
             return missing.Any(found.ContainsKey) ? found : null;
         }
@@ -78,7 +83,7 @@ internal static partial class PriceList
     }
 
     /// <summary>One request; adds what it brings to <paramref name="found"/>. The day is written down first, and
-    /// without that nothing is asked: a failure must not turn into a request per report.</summary>
+    /// without that nothing is asked: a failure must not turn into a request per background save.</summary>
     static void Ask(string today, Dictionary<string, Prices.Price[]> found, CancellationToken ct)
     {
         try
@@ -94,6 +99,10 @@ internal static partial class PriceList
         catch (Exception e)
         {
             System.Diagnostics.Trace.WriteLine(e);
+        }
+        finally
+        {
+            Volatile.Write(ref _finished, _finished + 1);   // written only by the one that has the Turn
         }
     }
 

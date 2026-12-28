@@ -105,7 +105,8 @@ The Store CLI cannot do this step; it only updates a published app.
   > Everything runs on your machine. The widget reads the local credentials that Claude Code
   > already keeps in your profile and asks its usage endpoint directly; for Codex it asks the
   > Codex installed on your PC. When a new Claude model has no known price, it gets Anthropic's
-  > public price list, at most once a day; that request carries nothing about you or your usage.
+  > public price list, each time you build the usage report and at most once a day in the
+  > background; that request carries nothing about you or your usage.
   > Nothing is sent anywhere else. Ten languages, several skins and palettes, a usage report built from
   > your local session logs.
   >
