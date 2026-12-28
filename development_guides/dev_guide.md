@@ -45,8 +45,9 @@ the last thing that happens on it. Until then `CHANGELOG.md` collects entries un
 
 ## 2. Bump version + changelog
 
-First the prices of the usage report: they come with the app, so a release is the only way to
-update them. Compare the [price list](https://platform.claude.com/docs/en/about-claude/pricing)
+First the prices of the usage report: the app looks up a model it has no price for
+itself (`src/AiUsage/Core/PriceList.cs`), but the table still has to be kept up to date. It goes before a
+found price, has the day a price began, and is the only way to correct a price that changed. Compare the [price list](https://platform.claude.com/docs/en/about-claude/pricing)
 with the table in `src/AiUsage/Core/Prices.cs`:
 
 - a new model: a new entry, with the day it came out;
@@ -54,6 +55,9 @@ with the table in `src/AiUsage/Core/Prices.cs`:
   line stays, the days before are counted by it;
 - the rest: cache writes, fast mode, US-only inference, the long input, web search. All of them
   are also written out in `Report.html`, under "Prices used";
+- the header of the price table on the [page](https://platform.claude.com/docs/en/about-claude/pricing.md):
+  still the names in `Columns` of `PriceList.cs`, and the cells still `$4 / MTok`. Otherwise the app
+  finds no prices, silently;
 - then `AsOf`, also when nothing changed: the report shows this date.
 
 Commit it as a change of its own, with a line in the changelog if a price changed. Then:

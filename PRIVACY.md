@@ -22,7 +22,13 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 ## Where data goes
 
 - The Claude access token is sent to Anthropic's usage endpoint over HTTPS, in the same way
-  Claude Code itself uses it. That is the only network request the widget makes on its own.
+  Claude Code itself uses it. It is one of the two network requests the widget makes on its own.
+- The other one gets Anthropic's public price list,
+  `https://platform.claude.com/docs/en/about-claude/pricing.md`, and only when your Claude Code logs
+  have a Claude model the widget knows no price for: at most once a day, when you build the usage
+  report or when its history is saved in the background. The request carries nothing about you or your
+  usage: no token, no cookies, no model name, only the name of the app. As with any request, the
+  server sees your IP address.
 - When the Codex source is on, the widget runs the local `codex` command, which contacts OpenAI on
   your behalf with its own sign-in and names the widget and its version as the program asking. The
   widget does not make that call itself and never reads the Codex sign-in; it only reads the limits
@@ -40,6 +46,9 @@ AI Usage Limits (`al-data-ai-usage`) runs entirely on your computer.
 
 - Settings, the last successful fetch and the generated report, in your local application
   data folder. Uninstalling the app removes them.
+- The prices found in Anthropic's price list, `prices.json` in the same folder: the model names and
+  prices from that page, the day they were found and the day of the last request. Uninstalling the
+  Store app removes it, on the same terms as the history below.
 - The history of the usage report, `history.json` in the same folder, so that the report keeps
   the days Claude Code has deleted from its logs. For each past day: the tokens, the number of
   messages, the time of the last reply and the estimated cost by session ID, project folder name,

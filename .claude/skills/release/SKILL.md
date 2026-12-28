@@ -31,7 +31,8 @@ git push -u origin release/X.Y.Z
 ```
 
 Check the prices of the usage report, `src/AiUsage/Core/Prices.cs`, against the price list, as section 2 of the
-guide says, and commit them on their own; `AsOf` changes even when no price did. Only a release updates them. Then:
+guide says, and commit them on their own; `AsOf` changes even when no price did. The app
+looks up only models missing from the table; a changed price needs a release. Then:
 
 ```bash
 dotnet run tools/bump_version.cs -- X.Y.Z # never edit VersionPrefix or the changelog header by hand

@@ -8,20 +8,23 @@ namespace AlData.AiUsage.Core;
 
 /// <summary>API list prices, for the estimate in the usage report. A price holds from its day on: one
 /// that changes gets a new line with the date and keeps the old one, so the days before it stay as they
-/// were counted. How to check the table before a release: development_guides/dev_guide.md.</summary>
+/// were counted. How to check the table before a release: development_guides/dev_guide.md. For a model that is not
+/// in the table the callers pass the prices <see cref="PriceList"/> has found; the table always wins.</summary>
 public static partial class Prices
 {
     /// <summary>When the table was last checked against the price list.</summary>
     public const string AsOf = "2026-12-28";
 
     /// <summary>Dollars per million tokens. Cache writes follow from the input price.</summary>
-    readonly record struct Rate(double Input, double Output, double CacheRead);
+    internal readonly record struct Rate(double Input, double Output, double CacheRead);
 
     /// <summary>Long: the rate of a request with more than <see cref="LongInput"/> tokens of input,
-    /// for a model that has one.</summary>
-    sealed record Price(string Since, Rate Rate, Rate? Long = null);
+    /// for a model that has one. Since is the day of the lookup for a price found in the price list: it has no
+    /// other date, and holds for all days.</summary>
+    internal sealed record Price(string Since, Rate Rate, Rate? Long = null);
 
-    const double Write5m = 1.25, Write1h = 2, Fast = 2, UsOnly = 1.1, WebSearch = 0.01;
+    internal const double Write5m = 1.25, Write1h = 2;
+    const double Fast = 2, UsOnly = 1.1, WebSearch = 0.01;
     const long LongInput = 100_000;
 
     /// <summary>By model, the oldest price first.</summary>
@@ -54,14 +57,19 @@ public static partial class Prices
     [GeneratedRegex(@"-[0-9]{8}\z")]
     private static partial Regex Snapshot();
 
-    static Price[]? Of(string model) => Table.GetValueOrDefault(Snapshot().Replace(model, ""));
+    internal static string Bare(string model) => Snapshot().Replace(model, "");
+
+    static Price[]? Of(string model, Dictionary<string, Price[]> found) =>
+        Table.GetValueOrDefault(Bare(model)) ?? found.GetValueOrDefault(Bare(model));
+
+    internal static bool Has(string model, Dictionary<string, Price[]> found) => Of(model, found) is not null;
 
     /// <summary>What one reply would cost, by kind: output, cache reads, cache writes for 5 minutes and
     /// for 1 hour, input, web searches. Null when the model has no price. The tokens come in the order of
     /// the report: input, output, the two cache writes, cache reads.</summary>
-    public static double[]? Cost(string model, string day, long[] tokens, JsonObject usage)
+    internal static double[]? Cost(string model, string day, long[] tokens, JsonObject usage, Dictionary<string, Price[]> found)
     {
-        if (Of(model) is not { } prices)
+        if (Of(model, found) is not { } prices)
             return null;
         var price = prices.LastOrDefault(p => string.CompareOrdinal(p.Since, day) <= 0) ?? prices[0];
         var (input, output, write5m, write1h, read) = (tokens[0], tokens[1], tokens[2], tokens[3], tokens[4]);
@@ -74,15 +82,16 @@ public static partial class Prices
     }
 
     /// <summary>The prices of a model for the page, the oldest first: [since, input, output, cache read],
-    /// and the last three once more for a long input. Null when the model has none.</summary>
-    public static JsonArray? History(string model)
+    /// and the last three once more for a long input. A found price has {found: day} for since. Null when the model has none.</summary>
+    internal static JsonArray? History(string model, Dictionary<string, Price[]> found)
     {
-        if (Of(model) is not { } prices)
+        if (Of(model, found) is not { } prices)
             return null;
+        var own = Table.ContainsKey(Bare(model));
         var history = new JsonArray();
         foreach (var (since, rate, longer) in prices)
         {
-            var line = new JsonArray(since, rate.Input, rate.Output, rate.CacheRead);
+            var line = new JsonArray(own ? since : new JsonObject { ["found"] = since }, rate.Input, rate.Output, rate.CacheRead);
             if (longer is { } more)
                 foreach (var dollars in new[] { more.Input, more.Output, more.CacheRead })
                     line.Add(dollars);
