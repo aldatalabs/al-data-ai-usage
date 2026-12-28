@@ -12,7 +12,7 @@ namespace AlData.AiUsage.Core;
 public static partial class Prices
 {
     /// <summary>When the table was last checked against the price list.</summary>
-    public const string AsOf = "2026-12-16";
+    public const string AsOf = "2026-12-28";
 
     /// <summary>Dollars per million tokens. Cache writes follow from the input price.</summary>
     readonly record struct Rate(double Input, double Output, double CacheRead);
@@ -33,12 +33,14 @@ public static partial class Prices
         ["claude-mythos-5-1"] = [new("2026-09-01", new(10, 50, 0.25))],
         ["claude-fable-5"] = [new("2026-06-09", new(10, 50, 1))],
         ["claude-mythos-5"] = [new("2026-06-09", new(10, 50, 1))],
+        ["claude-opus-5-6"] = [new("2026-12-21", new(4, 20, 0.20))],
         ["claude-opus-5-5"] = [new("2026-09-22", new(4, 20, 0.20))],
         ["claude-opus-5"] = [new("2026-07-24", new(5, 25, 0.50))],
         ["claude-opus-4-8"] = [new("2026-05-28", new(5, 25, 0.50))],
         ["claude-opus-4-7"] = [new("2026-04-16", new(5, 25, 0.50))],
         ["claude-opus-4-6"] = [new("2026-02-05", new(5, 25, 0.50))],
         ["claude-opus-4-5"] = [new("2025-11-24", new(5, 25, 0.50))],
+        ["claude-sonnet-5-6"] = [new("2026-12-21", new(2, 10, 0.10))],
         ["claude-sonnet-5-5"] = [new("2026-09-28", new(2, 10, 0.20)), new("2026-10-07", new(2, 10, 0.10))],
         ["claude-sonnet-5"] = [new("2026-06-30", new(2, 10, 0.20))],
         ["claude-sonnet-4-6"] = [new("2026-02-17", new(3, 15, 0.30))],
