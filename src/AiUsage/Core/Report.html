@@ -92,7 +92,7 @@ main>header div,.tipc>div,#unpriced{min-width:0;overflow-wrap:anywhere}
 <section class="card w12"><div class="top"><h2>Your table</h2><div class="pv"><label>Rows <select id="prow"></select></label><button id="swap" title="Swap rows and columns" aria-label="Swap rows and columns">⇄</button><label>Columns <select id="pcol"></select></label><label>Values <select id="pval"></select></label></div></div>
  <div class="scroll"><table id="pivot"></table></div><p class="dim small" id="gap" style="margin-top:10px"></p></section>
 <section class="card w12"><div class="top"><h2>Sessions</h2><span class="dim small" id="sel"></span></div><div class="scroll"><table id="sessions"></table></div><button class="link" id="all"></button></section>
-<section class="card w12" id="history"><details><summary>Prices used</summary><p class="dim small" style="margin:8px 0">API list prices per 1M tokens. Each day is counted at the price of that day.</p><div class="scroll"><table id="prices"></table></div>
+<section class="card w12" id="history"><details><summary>Prices used</summary><p class="dim small" style="margin:8px 0">API list prices per 1M tokens. Each day is counted at the price of that day.<span id="foundnote"></span></p><div class="scroll"><table id="prices"></table></div>
  <p class="dim small" style="margin-top:8px">Cache writes: 1.25x the input price for 5 minutes, 2x for 1 hour. Fast mode: 2x. US-only inference: 1.1x. Web search: $0.01 each.</p></details></section>
 <p class="dim small" id="foot"></p>
 </main>
@@ -106,6 +106,8 @@ const fmt = n => n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=
 const tot = r => r.in+r.out+r.cw5m+r.cw1h+r.cr, usd = r => r && r.c ? r.c.reduce((a,b)=>a+b,0) : 0;
 const money = v => v>=999.995?'$'+Math.round(v).toLocaleString('en-US'):v>=.01?'$'+v.toFixed(2):v>0?'<$0.01':'$0.00';
 const own = (o,k) => typeof k==='string' && Object.hasOwn(o,k);
+// the day a price was found in Anthropic's price list; undefined for a price of the app's own table
+const foundOn = m => own(PRICES,m) ? PRICES[m]?.[0]?.[0]?.found : undefined;
 const cost = g => g && g.c ? money(usd(g)) : '–', name = id => own(TITLES,id) && TITLES[id] || 'Untitled';
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -321,7 +323,8 @@ function render(){
     $('parts').innerHTML = ps.map(([l,v,k])=>bar(`${l} <span class="dim">${v/sum<.01?'&lt;1':Math.round(v/sum*100)}%</span>`, l, v, ps[0][1], '', k===null?null:fmt(k), money(v))).join('') || (un.length ? '' : '<p class="dim">No data</p>');
     // a day from the history keeps its dollars even for a model the prices of the app no longer list
     const spans = {}; for(const r of shown) if(r.c) (spans[r.m]=spans[r.m]||new Set()).add(r.d);
-    const tr = (a,since,q) => `<tr><td>${esc(a)}</td><td>${short(since)}, ${since.slice(0,4)}</td>${q.map(v=>`<td>$${v.toFixed(2)}</td>`).join('')}</tr>`;
+    const day = s => short(s)+', '+s.slice(0,4);
+    const tr = (a,since,q) => `<tr><td>${esc(a)}</td><td>${since.found?`Found ${day(since.found)}<small>in Anthropic's price list</small>`:day(since)}</td>${q.map(v=>`<td>$${+v.toFixed(2)===v?v.toFixed(2):v}</td>`).join('')}</tr>`;
     $('prices').innerHTML = '<tr><th>Model</th><th>Since</th><th>Input</th><th>Output</th><th>Cache read</th></tr>'+Object.keys(spans).sort().flatMap(m=>(own(PRICES,m)&&PRICES[m]||[]).flatMap(([since,...p],i,l)=>{
       const nx = l[i+1]; if(![...spans[m]].some(d=>(!i||d>=since)&&(!nx||d<nx[0]))) return [];
       return p.length>3 ? [tr(bare(m)+', up to 100k input',since,p.slice(0,3)),tr(bare(m)+', over 100k input',since,p.slice(3))] : [tr(bare(m),since,p)]; })).join('');
@@ -341,7 +344,10 @@ function render(){
   document.querySelectorAll('#sessions th').forEach(th=>th.onclick=()=>{ const k = th.dataset.k; state.desc = key===k ? !state.desc : true; state.sort=k; render(); });
   document.querySelectorAll('tr.s').forEach(tr=>tr.onclick=()=>{ state.session = state.session===tr.dataset.s?'':tr.dataset.s; render(); scrollTo({top:0}); });
   $('sel').innerHTML = state.session ? '<button class="link" id="clr" style="padding:0">Show all again</button>' : list.length ? 'Click a row to see only that one' : ''; if(state.session) $('clr').onclick = ()=>{ state.session=''; render(); };
-  $('foot').textContent = 'From the local logs of Claude Code, subagents included.'+(LOGS.history?' Older days come from daily totals the widget saved on this PC.':'')+' Dates are local time.'+(money_on()?` Costs are an estimate by API list prices of ${short(COST.asOf)}, ${COST.asOf.slice(0,4)}, not a bill.`:'');
+  const priced = [...new Set(shown.filter(r=>r.c).map(r=>r.m))], found = priced.filter(foundOn).length;
+  $('foundnote').textContent = found ? ' A found price counts for all days.' : '';
+  const by = [(!found||found<priced.length)&&`API list prices of ${short(COST.asOf)}, ${COST.asOf.slice(0,4)}`, found&&"prices found in Anthropic's price list (dates under Prices used)"].filter(Boolean).join(' and ');
+  $('foot').textContent = 'From the local logs of Claude Code, subagents included.'+(LOGS.history?' Older days come from daily totals the widget saved on this PC.':'')+' Dates are local time.'+(money_on()?` Costs are an estimate by ${by}, not a bill.`:'');
 }
 
 // --- controls

@@ -41,7 +41,7 @@ public static partial class Report
 
     const string FileName = "analytics.html";
 
-    sealed class Cell(string day, string model)
+    sealed class Cell(string day, string model, Dictionary<string, Prices.Price[]> found)
     {
         public int Count;
         public long Last;
@@ -50,7 +50,7 @@ public static partial class Report
         public double[]? Dollars;
 
         /// <summary>Each reply by itself: its price may depend on its size, speed and region.</summary>
-        public double[]? Price(long[] tokens, JsonObject usage) => Prices.Cost(model, day, tokens, usage);
+        public double[]? Price(long[] tokens, JsonObject usage) => Prices.Cost(model, day, tokens, usage, found);
     }
 
     /// <summary>How the page opens until a choice is made on it. Shown: with the dollars. Plan picks the words
@@ -76,13 +76,22 @@ public static partial class Report
     /// in it; <paramref name="costs"/> says whether the page opens with them, null is without.
     ///
     /// Days older than the logs come from <see cref="History"/>. <paramref name="keep"/>: the days just read are
-    /// saved into it too, and the first save reads logs of any age; without it the history is only read.</summary>
+    /// saved into it too, and the first save reads logs of any age; without it the history is only read.
+    ///
+    /// A model without a price is looked up in the price list, and the logs are read again only when that brought
+    /// one: the dollars are counted reply by reply.</summary>
     public static string Build(string dir, CostView? costs, bool keep)
     {
         var window = DateTime.Today.AddDays(1 - Days);
         // only whether there is a file: reading it before the logs would slow down their reading
         var first = keep && !File.Exists(History.PathName);
-        var (rows, titles, prices) = Collect(first ? null : window);
+        var found = PriceList.Read();
+        var (rows, titles, prices) = Collect(first ? null : window, found);
+        if (PriceList.Find(rows.OfType<JsonObject>(), found, daily: false) is { } more)
+        {
+            found = more;
+            (rows, titles, prices) = Collect(first ? null : window, found);
+        }
         var store = keep ? History.Save(rows, first ? null : window) : History.Read();
         var (data, older, complete) = History.Join(rows, store, window, Since());
         var sessions = new HashSet<string>();
@@ -90,7 +99,7 @@ public static partial class Report
         foreach (var row in data.OfType<JsonObject>())
         {
             sessions.Add(Json.AsString(row["s"]) ?? "");
-            if (row["c"] is not null && Json.AsString(row["m"]) is { } model && !prices.ContainsKey(model) && Prices.History(model) is { } price)
+            if (row["c"] is not null && Json.AsString(row["m"]) is { } model && !prices.ContainsKey(model) && Prices.History(model, found) is { } price)
                 prices[model] = price;
         }
         var named = new JsonObject();
@@ -108,14 +117,15 @@ public static partial class Report
 
     /// <summary>Rows (day, session, agent, project, model) with token counts and dollars, from the first second
     /// of <paramref name="from"/>, local time, or of any age when null; plus the titles of the sessions in the
-    /// logs read and the prices of the models in the rows. A model without a price has no dollars.
+    /// logs read and the prices of the models in the rows. A model without a price, its own or a
+    /// <paramref name="found"/> one, has no dollars.
     ///
     /// A reply is logged several times while it streams, so it is counted by id, with the tokens of
     /// the row that has the most output: the early ones are unfinished. The agent is the type of the
     /// subagent; the main conversation has none. Title: a custom one (customTitle) beats a generated
     /// one (aiTitle); otherwise the start of the last prompt. The project is the one the session was
     /// started in, see <see cref="Project"/>, wherever it went later, and a subagent's is its session's.</summary>
-    public static (JsonArray Rows, JsonObject Titles, JsonObject Prices) Collect(DateTime? from)
+    internal static (JsonArray Rows, JsonObject Titles, JsonObject Prices) Collect(DateTime? from, Dictionary<string, Prices.Price[]> found)
     {
         var seen = new Dictionary<(string?, string?), (Cell Cell, long[] Tokens, double[]? Dollars)>();
         // a reply begun before the cutoff belongs to that earlier day, also with the lines it streams after it
@@ -181,7 +191,7 @@ public static partial class Report
                 project ??= Project(Start(log) ?? (isAgent ? FirstCwd(path) : null));
                 var cellKey = (day, session, agent, project, model);
                 if (!cells.TryGetValue(cellKey, out var cell))
-                    cells[cellKey] = cell = new Cell(day, model);
+                    cells[cellKey] = cell = new Cell(day, model, found);
                 cell.Count++;
                 cell.Last = Math.Max(cell.Last, stamp);
                 for (var i = 0; i < Kinds.Length; i++)
@@ -206,7 +216,7 @@ public static partial class Report
             {
                 // Rounded: taking back an unfinished reply leaves a tail like 1e-17, not a real sum.
                 row["c"] = new JsonArray(dollars.Select(sum => (JsonNode?)Math.Round(sum, 9)).ToArray());
-                prices[model] ??= Prices.History(model);
+                prices[model] ??= Prices.History(model, found);
             }
             rows.Add(row);
         }

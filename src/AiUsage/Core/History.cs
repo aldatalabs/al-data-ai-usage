@@ -37,19 +37,39 @@ public static class History
 
     /// <summary>The background save, once a day: reads only the logs changed from the day after the last saved one
     /// on, so after days away every missed day is saved, and none twice. The first save reads logs of any age.
-    /// Without the logs of Claude Code it writes nothing. The lock is not held while the logs are read.</summary>
+    /// Without the logs of Claude Code it writes nothing. The lock is not held while the logs are read. Then a model
+    /// without a price is looked up, and the days that can have their dollars now are read again.</summary>
     public static void Update()
     {
+        var prices = PriceList.Read();
+        if (Update(prices) is { } rows && PriceList.Find(rows, prices, daily: true) is { } more)
+            Update(more);
+    }
+
+    /// <summary>One save. The rows of the days still in the logs, or null when nothing may be written.</summary>
+    static List<JsonObject>? Update(Dictionary<string, Prices.Price[]> prices)
+    {
+        var since = Text(Report.Since());
         DateTime? from;
+        Store store;
+        JsonArray rows = [];
         lock (Gate)
         {
-            var store = Load(repair: true);
+            store = Load(repair: true);
             if (store.ReadOnly || !Directory.Exists(Report.Logs))
-                return;
+                return null;
             from = store.Found && store.Days.Count > 0 ? Parse(store.Days.Keys.Last()).AddDays(1) : null;
+            var (stale, _) = store.Days.FirstOrDefault(day => string.CompareOrdinal(day.Key, since) >= 0 && Lacks(day.Value.Rows, prices));
+            if (stale is not null && from > Parse(stale))
+                from = Parse(stale);
         }
         if (from is null || from < DateTime.Today)
-            Save(Report.Collect(from).Rows, from);
+        {
+            rows = Report.Collect(from, prices).Rows;
+            store = Save(rows, from, prices);
+        }
+        return [.. rows.OfType<JsonObject>(),
+                .. store.Days.Where(day => string.CompareOrdinal(day.Key, since) >= 0).SelectMany(day => day.Value.Rows)];
     }
 
     /// <summary>The days saved so far, for a report that saves nothing: a file that cannot be read stays as it is.</summary>
@@ -60,14 +80,15 @@ public static class History
     }
 
     /// <summary>The report saves what it has read, from <paramref name="from"/> on, null for any age, and gets back
-    /// the days as they are now.</summary>
-    internal static Store Save(JsonArray rows, DateTime? from)
+    /// the days as they are now. <paramref name="refill"/>, for the background save: a saved day changes only when
+    /// these prices give it dollars it lacks.</summary>
+    internal static Store Save(JsonArray rows, DateTime? from, Dictionary<string, Prices.Price[]>? refill = null)
     {
         lock (Gate)
         {
             var store = Load(repair: true);
             if (!store.ReadOnly && Directory.Exists(Report.Logs))
-                Keep(store, rows, from);
+                Keep(store, rows, from, refill);
             return store;
         }
     }
@@ -76,8 +97,9 @@ public static class History
     /// page then knows that their zero is real. An older day can be too low and is saved only with activity; it
     /// replaces a saved one only when that is incomplete too and smaller. A complete day stays. A saved day gives way
     /// to a reading from since on only when that has no fewer tokens: when cleanupPeriodDays goes up, or
-    /// settings.json is being rewritten, since moves back over days whose logs are already deleted.</summary>
-    static void Keep(Store store, JsonArray rows, DateTime? from)
+    /// settings.json is being rewritten, since moves back over days whose logs are already deleted. Nor does it give way to a reading that has lost the
+    /// dollars of a model: prices.json may be gone.</summary>
+    static void Keep(Store store, JsonArray rows, DateTime? from, Dictionary<string, Prices.Price[]>? refill)
     {
         var since = Report.Since();
         var read = new Dictionary<string, List<JsonObject>>(StringComparer.Ordinal);
@@ -87,12 +109,13 @@ public static class History
         for (var day = from > since ? from.Value : since; day < DateTime.Today; day = day.AddDays(1))
         {
             var list = read.GetValueOrDefault(Text(day)) ?? [];
-            if (!store.Days.TryGetValue(Text(day), out var saved) || saved.Sum <= Total(list))
+            if (!store.Days.TryGetValue(Text(day), out var saved)
+                || saved.Sum <= Total(list) && !Loses(saved.Rows, list) && (refill is null || Lacks(saved.Rows, refill)))
                 store.Days[Text(day)] = new Day(true, list);
         }
         foreach (var (day, list) in read)
             if (string.CompareOrdinal(day, Text(since)) < 0
-                && (!store.Days.TryGetValue(day, out var saved) || !saved.Complete && Total(list) > saved.Sum))
+                && (!store.Days.TryGetValue(day, out var saved) || !saved.Complete && Total(list) > saved.Sum && !Loses(saved.Rows, list)))
                 store.Days[day] = new Day(false, list);
         var days = new JsonObject();
         foreach (var (day, (complete, list)) in store.Days)
@@ -222,6 +245,17 @@ public static class History
             runs.Add(new JsonArray(start, end));
         return (rows, older, runs);
     }
+
+    /// <summary>A row with tokens and no dollars: its model had no price when it was read.</summary>
+    internal static bool Unpriced(JsonObject row) => row["c"] is null && Total([row]) > 0;
+
+    /// <summary>Whether these prices would give dollars to a row that has none.</summary>
+    static bool Lacks(List<JsonObject> rows, Dictionary<string, Prices.Price[]> prices) =>
+        rows.Any(row => Unpriced(row) && Prices.Has(Json.AsString(row["m"]) ?? "", prices));
+
+    static bool Loses(List<JsonObject> saved, List<JsonObject> read) =>
+        read.Where(Unpriced).Select(row => Json.AsString(row["m"]))
+            .Intersect(saved.Where(row => row["c"] is not null).Select(row => Json.AsString(row["m"]))).Any();
 
     static long Total(IEnumerable<JsonObject> rows) => rows.Sum(row => Report.Kinds.Sum(kind => Count(row[kind])));
 
