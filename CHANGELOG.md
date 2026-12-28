@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-28
+
+### Added
+
+- **Prices of new Claude models without an update**: when the usage report meets a Claude model the
+  app has no price for, it looks the price up in Anthropic's public price list, each time the
+  report is built and at most once a day in the background, and marks it as found under Prices used.
+  Days still in the logs get their dollars too. Nothing about you or your usage is sent. Without a
+  clear price the report shows "–", as before.
+
 ## [1.3.1] - 2026-12-28
 
 ### Fixed

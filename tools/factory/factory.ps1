@@ -490,7 +490,12 @@ switch ($Cmd) {
                 catch { $state['note'] = "no account in the test profile, the cached gauges are dropped: $($_.Exception.Message)" }
                 $roll = Get-ChildItem (Join-Path $env:USERPROFILE '.codex\sessions') -Recurse -Filter *.jsonl -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
                 if ($roll) {
-                    $snap = Get-Content $roll.FullName -Tail 400 -Encoding UTF8 | Where-Object { $_ -like '*"rate_limits"*' } | Select-Object -Last 1
+                    # not Get-Content -Tail: on lines of millions of characters it takes minutes. Codex may be writing the file
+                    $snap = $null
+                    $fs = New-Object IO.FileStream($roll.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+                    $reader = New-Object IO.StreamReader($fs, $Utf8)
+                    try { while ($null -ne ($line = $reader.ReadLine())) { if ($line.Contains('"rate_limits"')) { $snap = $line } } }
+                    finally { $reader.Dispose() }
                     if ($snap) { [IO.File]::WriteAllText((Join-Path $homeDir '.codex\sessions\rollout-test.jsonl'), $snap + "`n", $Utf8) }
                 }
                 # and a pause in the cache, so the copied numbers stay on the screen
