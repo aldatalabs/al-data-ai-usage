@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-28
+
 ### Added
 
 - **Prices of new Claude models without an update**: when the usage report meets a Claude model the
