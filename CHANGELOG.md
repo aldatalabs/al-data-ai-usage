@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+
+- **Prices of Claude Opus 5.6 and Claude Sonnet 5.6** in the usage report: both came out on
+  2026-12-21 and showed "–" instead of dollars.
+
 ## [1.3.0] - 2026-12-16
 
 ### Added
